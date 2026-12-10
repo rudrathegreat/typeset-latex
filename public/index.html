@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#15181d">
+<title>Typeset — LaTeX Workspace</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="brand-mark">T<span>.</span></span>Typeset</div>
+  <nav id="menus" aria-label="Application menu"></nav>
+  <div class="project-title"><i data-icon="folder"></i><span id="project-name">Differential Geometry</span></div>
+  <button id="open-folder" class="border-button"><i data-icon="folder-open"></i> Open Folder</button>
+</header>
+<div class="workspace">
+  <aside class="activity" aria-label="Workspace views">
+    <button id="toggle-sidebar" class="activity-current" title="Toggle Explorer" aria-label="Toggle Explorer"><i data-icon="files"></i></button>
+    <button id="search" title="Find in file" aria-label="Find in file"><i data-icon="search"></i></button>
+    <button id="activity-logs" title="Compiler output" aria-label="Compiler output"><i data-icon="terminal"></i></button>
+    <button id="settings" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
+  </aside>
+  <aside class="sidebar" id="sidebar">
+    <section class="explorer">
+      <div class="section-heading"><span>EXPLORER</span><button id="new-file" title="New file" aria-label="New file"><i data-icon="file-plus"></i></button></div>
+      <button class="folder-heading" id="project-toggle"><i data-icon="chevron-down"></i><span id="tree-name">DIFFERENTIAL GEOMETRY</span></button>
+      <div id="file-tree"></div>
+    </section>
+    <section class="outline">
+      <button class="section-heading outline-heading" id="outline-toggle"><span><i data-icon="chevron-down"></i> OUTLINE</span><i data-icon="list"></i></button>
+      <div id="outline-tree"></div>
+    </section>
+  </aside>
+  <main class="working">
+    <section class="editor-pane" aria-label="Source editor">
+      <div class="tabbar" id="tabs"></div>
+      <div class="breadcrumbs" id="breadcrumbs"></div>
+      <div class="findbar" id="findbar" hidden><input id="find-input" aria-label="Find in file" placeholder="Find in file"><button id="find-next">Next</button><button id="close-find" aria-label="Close search"><i data-icon="x"></i></button></div>
+      <div class="editor">
+        <div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div>
+        <div class="source">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="code" aria-label="LaTeX source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <section class="logs" id="logs" hidden><div><strong>COMPILER OUTPUT</strong><button id="close-logs" aria-label="Close compiler output"><i data-icon="x"></i></button></div><pre id="log-text"></pre></section>
+    </section>
+    <div id="splitter" role="separator" aria-label="Resize source and preview" aria-orientation="vertical" tabindex="0"></div>
+    <section class="preview-pane" aria-label="PDF preview">
+      <div class="preview-head"><div class="preview-label"><i data-icon="pdf"></i> PDF Preview</div><div class="compile-actions"><button id="show-logs" title="Compiler output" aria-label="Compiler output"><i data-icon="list"></i></button><button id="compile"><i data-icon="play"></i><span>Recompile</span></button></div></div>
+      <div class="preview-tools">
+        <div><button id="previous" title="Previous page" aria-label="Previous page"><i data-icon="chevron-left"></i></button><input id="page-number" aria-label="Page number" value="1" inputmode="numeric"><span class="page-total">/ <span id="page-count">1</span></span><button id="next" title="Next page" aria-label="Next page"><i data-icon="chevron-right"></i></button></div>
+        <div><button id="zoom-out" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button><button id="zoom" title="Reset zoom">100%</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button><span class="divider"></span><button id="fit" title="Fit to width" aria-label="Fit to width"><i data-icon="maximize"></i></button><a id="download" title="Download PDF" aria-label="Download PDF"><i data-icon="download"></i></a></div>
+      </div>
+      <div class="preview-scroll" id="preview-scroll">
+        <div class="paper" id="paper">
+          <article id="sample-preview">
+            <header><h1>On the Geometry of<br>Curved Surfaces</h1><p>Alex Morgan</p><p>October 2025</p></header>
+            <section class="abstract"><h4>Abstract</h4><p>These notes introduce the intrinsic geometry of smooth surfaces. We review the first fundamental form, derive Gaussian curvature, and illustrate the theory with the unit sphere.</p></section>
+            <h2>1 &nbsp; Introduction</h2>
+            <p>The geometry of a surface can be studied from within the surface itself. Intrinsic quantities such as arc length and Gaussian curvature depend only on the metric, regardless of how the surface is embedded in space.</p>
+            <h2>2 &nbsp; Preliminaries</h2>
+            <h3>2.1 &nbsp; The first fundamental form</h3>
+            <p>Let <em>X</em>(<em>u, v</em>) be a smooth parametrization of a surface. The first fundamental form is given by</p>
+            <div class="equation"><em>I = E du</em>² + 2<em>F du dv</em> + <em>G dv</em>².<span>(1)</span></div>
+            <h2>3 &nbsp; Gaussian Curvature</h2>
+            <p>Gaussian curvature is the product of the principal curvatures at a point.</p>
+            <h3>3.1 &nbsp; Example: the unit sphere</h3>
+            <p>The unit sphere has constant Gaussian curvature <em>K</em> = 1.</p>
+            <h2>4 &nbsp; Conclusion</h2>
+            <p>The first fundamental form determines the intrinsic geometry of a surface.</p>
+            <footer>1</footer>
+          </article>
+          <canvas id="pdf-canvas" hidden></canvas>
+          <iframe id="native-pdf" title="Compiled PDF" hidden></iframe>
+        </div>
+        <div id="empty-preview" hidden>Compile your document to see its PDF here.</div>
+      </div>
+    </section>
+  </main>
+</div>
+<footer class="status"><div><span><i data-icon="branch"></i> main</span><button id="status-errors" title="Compiler output"><i data-icon="circle-x"></i><span id="error-count">0</span><i data-icon="warning"></i><span id="warning-count">0</span></button></div><div><span id="compile-status" role="status"><i data-icon="circle-check"></i> Sample preview</span><span id="position">Ln 1, Col 1</span><span class="encoding">UTF-8</span><span>LaTeX</span></div></footer>
+<input id="folder-input" type="file" webkitdirectory multiple hidden>
+<dialog id="dialog"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="dialog-actions"><button value="cancel">Cancel</button><button value="ok" class="accent">Done</button></div></form></dialog>
+</body>
+</html>

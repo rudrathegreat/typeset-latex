@@ -17,6 +17,8 @@ Press **Ctrl+Enter** to compile, or enable automatic compilation in **View → S
 
 The browser worker runs a WebAssembly build of XeTeX with a bundled package collection. Add project-local `.sty` and `.cls` files alongside your source. Builds with warnings can produce a PDF, and compiler output shows the diagnostics. If a build produces no PDF, the preview retains the last available PDF from the current project.
 
+When `\includegraphics` refers to a missing image, the bundled graphics package shows a labeled placeholder in the PDF and reports a warning in the compiler output.
+
 Packages that require external processes, including `minted` and Biber, are outside the bundled engine's capabilities. The engine's package list is at https://glyphx.nexonauts.com/packages.
 
 The interface can start before dependencies are installed. Its initial sample illustration is replaced by the compiled PDF once compilation succeeds.
