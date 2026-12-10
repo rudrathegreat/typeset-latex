@@ -35,6 +35,8 @@ const server = createServer(async (request, response) => {
       return;
     } else if (/^engine-files\/(?:[\w-]+\/)*[\w.-]+\.(?:js|mjs|wasm)$/.test(path)) {
       url = new URL(path.slice('engine-files/'.length), engineRoot);
+    } else if (path === 'tex-assets/packs/pack-newtx.tar.gz') {
+      url = new URL('./tex-assets/pack-newtx.tar.gz', import.meta.url);
     } else if (/^tex-assets\/(?:wasm|bundle|packs\/(?:index\.json|pack-[a-z0-9-]+\.tar\.gz))$/.test(path)) {
       const asset = path.slice('tex-assets/'.length);
       const specifier = 'glyphtex-engine/' + asset;
