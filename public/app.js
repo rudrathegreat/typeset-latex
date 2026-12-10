@@ -48,8 +48,9 @@ let epoch = 0;
 let buildQueued = false;
 let pdfDoc;
 let pdfUrl;
-let renderTask;
-let renderGeneration = 0;
+let pdfPages = [];
+let pageObserver;
+let previewWidth;
 let page = 1;
 let zoom = 1;
 let fitWidth = false;
@@ -334,8 +335,7 @@ function updatePdfControls() {
   $('zoom').textContent = fitWidth ? 'Fit' : Math.round(zoom * 100) + '%';
 }
 function clearPdf() {
-  renderGeneration++;
-  renderTask?.cancel();
+  clearPdfPages();
   pdfDoc?.destroy().catch(() => {});
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfDoc = pdfUrl = undefined;
@@ -343,56 +343,141 @@ function clearPdf() {
   nativeMode = false;
   $('download').removeAttribute('href');
   $('native-pdf').removeAttribute('src');
-  $('native-pdf').hidden = $('pdf-canvas').hidden = $('sample-preview').hidden = true;
+  $('native-pdf').hidden = $('pdf-pages').hidden = $('sample-preview').hidden = true;
   $('empty-preview').hidden = false;
   $('paper').hidden = true;
   updatePdfControls();
 }
+function clearPdfPages() {
+  pageObserver?.disconnect();
+  pageObserver = undefined;
+  for (const view of pdfPages) view.task?.cancel();
+  pdfPages = [];
+  previewWidth = undefined;
+  $('pdf-pages').replaceChildren();
+}
+
 function paperWidth() {
   const viewport = $('preview-scroll');
   const style = getComputedStyle(viewport);
   const width = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   return Math.max(100, width);
 }
-async function renderPdf() {
-  const generation = ++renderGeneration;
-  const previous = renderTask;
-  previous?.cancel();
-  if (previous) await previous.promise.catch(() => {});
-  if (generation !== renderGeneration) return;
+
+function scrollToPdfPage(view, offset = 0) {
+  const scroller = $('preview-scroll');
+  const padding = parseFloat(getComputedStyle(scroller).paddingTop);
+  const top = view.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  scroller.scrollTop += top - padding + offset;
+}
+
+function updatePageFromScroll() {
+  if (!pdfPages.length) return;
+  const scroller = $('preview-scroll');
+  const top = scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(scroller).paddingTop);
+  let first = 0;
+  let last = pdfPages.length - 1;
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2);
+    if (pdfPages[middle].element.getBoundingClientRect().bottom > top) last = middle;
+    else first = middle + 1;
+  }
+  const atEnd = scroller.scrollTop > 0 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1;
+  const current = atEnd ? pdfPages.length : first + 1;
+  if (page !== current) {
+    page = current;
+    updatePdfControls();
+  }
+}
+
+function releasePage(view) {
+  view.task?.cancel();
+  view.task = undefined;
+  view.element.replaceChildren();
+}
+
+function renderPage(view) {
+  if (view.element.firstChild) return;
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(devicePixelRatio || 1, 2);
+  const viewport = view.sheet.getViewport({ scale: view.element.clientWidth * scale / view.size.width });
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  view.element.append(canvas);
+  const task = view.sheet.render({ canvasContext: canvas.getContext('2d'), viewport });
+  view.task = task;
+  task.promise.catch(error => {
+    if (task === view.task && error.name !== 'RenderingCancelledException') {
+      showStatus(error.message, 'warning', 'warn');
+    }
+  }).finally(() => {
+    if (task === view.task) view.task = undefined;
+  });
+}
+
+function resizePdf() {
   const available = paperWidth();
   const width = fitWidth ? available : Math.min(650, available) * zoom;
   $('paper').style.width = (nativeMode ? available : width) + 'px';
   updatePdfControls();
-  if (!pdfDoc) return;
-  const sheet = await pdfDoc.getPage(page);
-  if (generation !== renderGeneration) return;
-  const scale = Math.min(devicePixelRatio || 1, 2);
-  const viewport = sheet.getViewport({ scale: width * scale / sheet.getViewport({ scale: 1 }).width });
-  const canvas = $('pdf-canvas');
-  canvas.width = Math.ceil(viewport.width);
-  canvas.height = Math.ceil(viewport.height);
-  renderTask = sheet.render({ canvasContext: canvas.getContext('2d'), viewport });
-  await renderTask.promise.catch(error => {
-    if (error.name !== 'RenderingCancelledException') throw error;
-  });
+  if (!pdfPages.length || width === previewWidth) return;
+
+  const scroller = $('preview-scroll');
+  const current = pdfPages[page - 1];
+  const bounds = current.element.getBoundingClientRect();
+  const padding = parseFloat(getComputedStyle(scroller).paddingTop);
+  const progress = previewWidth ? (scroller.getBoundingClientRect().top + padding - bounds.top) / bounds.height : 0;
+  previewWidth = width;
+  $('pdf-pages').style.width = width + 'px';
+  scrollToPdfPage(current, Math.max(0, progress) * current.element.getBoundingClientRect().height);
+
+  pageObserver?.disconnect();
+  const observer = new IntersectionObserver(entries => {
+    if (pageObserver !== observer) return;
+    for (const entry of entries) {
+      const view = pdfPages[Number(entry.target.dataset.page) - 1];
+      if (entry.isIntersecting) renderPage(view);
+      else releasePage(view);
+    }
+  }, { root: scroller, rootMargin: '300px 0px' });
+  pageObserver = observer;
+  for (const view of pdfPages) {
+    releasePage(view);
+    observer.observe(view.element);
+  }
 }
 let pdfLibrary;
 async function showPdf(bytes, path, buildEpoch) {
   const newUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
   let newDoc;
+  let newPages;
   try {
     pdfLibrary ??= import('/pdf-assets/pdf.mjs').catch(error => { pdfLibrary = undefined; throw error; });
     const library = await pdfLibrary;
     library.GlobalWorkerOptions.workerSrc = '/pdf-assets/pdf.worker.mjs';
     newDoc = await library.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
-  } catch { /* Browsers with a built-in PDF viewer can still display the PDF. */ }
+    newPages = await Promise.all(Array.from({ length: newDoc.numPages }, async (_, index) => {
+      const sheet = await newDoc.getPage(index + 1);
+      const size = sheet.getViewport({ scale: 1 });
+      const element = document.createElement('div');
+      element.className = 'pdf-page';
+      element.dataset.page = index + 1;
+      element.style.aspectRatio = size.width + ' / ' + size.height;
+      element.setAttribute('role', 'img');
+      element.setAttribute('aria-label', 'Page ' + (index + 1));
+      return { element, sheet, size };
+    }));
+  } catch {
+    // Browsers with a built-in PDF viewer can still display the PDF.
+    newDoc?.destroy().catch(() => {});
+    newDoc = undefined;
+  }
   if (buildEpoch !== epoch) {
     newDoc?.destroy().catch(() => {});
     URL.revokeObjectURL(newUrl);
     return;
   }
-  renderTask?.cancel();
+  clearPdfPages();
   pdfDoc?.destroy().catch(() => {});
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfUrl = newUrl;
@@ -402,11 +487,15 @@ async function showPdf(bytes, path, buildEpoch) {
   $('download').href = pdfUrl;
   $('download').download = filename(path).replace(/\.tex$/i, '.pdf');
   $('sample-preview').hidden = $('empty-preview').hidden = true;
-  $('paper').hidden = false;
+  $('paper').hidden = !nativeMode;
   $('native-pdf').hidden = !nativeMode;
-  $('pdf-canvas').hidden = nativeMode;
+  $('pdf-pages').hidden = nativeMode;
   if (nativeMode) $('native-pdf').src = pdfUrl + '#toolbar=0';
-  await renderPdf();
+  else {
+    pdfPages = newPages;
+    $('pdf-pages').replaceChildren(...pdfPages.map(view => view.element));
+  }
+  resizePdf();
 }
 async function finishBuild(data, buildEpoch, path) {
   clearTimeout(compileTimer);
@@ -582,13 +671,16 @@ $('settings').onclick = settings;
 $('compile').onclick = compile;
 for (const id of ['activity-logs', 'show-logs', 'status-errors']) $(id).onclick = () => toggleLogs();
 $('close-logs').onclick = () => toggleLogs(false);
-const renderSafely = () => renderPdf().catch(error => showStatus(error.message, 'warning', 'warn'));
 function goToPage(value) {
   if (!pdfDoc) return;
-  page = Math.max(1, Math.min(pdfDoc.numPages, Number(value) || page));
-  renderSafely();
-  $('preview-scroll').scrollTo(0, 0);
+  const requested = Number(value);
+  if (Number.isFinite(requested) && requested !== 0) {
+    page = Math.max(1, Math.min(pdfDoc.numPages, Math.trunc(requested)));
+  }
+  scrollToPdfPage(pdfPages[page - 1]);
+  updatePdfControls();
 }
+$('preview-scroll').addEventListener('scroll', updatePageFromScroll, { passive: true });
 $('previous').onclick = () => goToPage(page - 1);
 $('next').onclick = () => goToPage(page + 1);
 $('page-number').onchange = event => goToPage(event.target.value);
@@ -596,13 +688,13 @@ $('page-number').onkeydown = event => { if (event.key === 'Enter') event.target.
 function changeZoom(value) {
   fitWidth = false;
   zoom = Math.max(.5, Math.min(3, Math.round(value * 100) / 100));
-  renderSafely();
+  resizePdf();
 }
 $('zoom-in').onclick = () => changeZoom(zoom + .15);
 $('zoom-out').onclick = () => changeZoom(zoom - .15);
 $('zoom').onclick = () => changeZoom(1);
-$('fit').onclick = () => { fitWidth = !fitWidth; renderSafely(); };
-new ResizeObserver(renderSafely).observe($('preview-scroll'));
+$('fit').onclick = () => { fitWidth = !fitWidth; resizePdf(); };
+new ResizeObserver(resizePdf).observe($('preview-scroll'));
 const splitter = $('splitter');
 function resizeSplit(percent) {
   document.documentElement.style.setProperty('--split', Math.max(26, Math.min(74, percent)) + '%');
