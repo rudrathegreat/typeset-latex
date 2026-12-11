@@ -1,6 +1,8 @@
 ﻿const paths = {
   'folder': '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   'folder-open': '<path d="M3 18V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1M3 18l3-7h15l-3 7H3Z"/>',
+  'folder-plus': '<path d="M12 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3m-8 6h8m-4-4v8"/>',
+  'ellipsis': '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   'file': '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h7m-7 3h5"/>',
   'file-plus': '<path d="M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m1-18v6h6m-6-6 6 6v3m-2 5h6m-3-3v6"/>',
   'files': '<path d="M7 5V3h8l5 5v12h-3M4 7h8l5 5v10H4Z"/><path d="M12 7v5h5"/>',

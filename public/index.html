@@ -11,11 +11,20 @@
 <body>
 <header class="top">
   <div class="brand"><span class="brand-mark">T<span>.</span></span>Typeset</div>
-  <nav id="menus" aria-label="Application menu"></nav>
-  <div class="project-title"><i data-icon="folder"></i><span id="project-name">Differential Geometry</span></div>
-  <button id="open-folder" class="border-button"><i data-icon="folder-open"></i> Open Folder</button>
+  <nav id="menus" aria-label="Application menu" hidden></nav>
+  <div id="project-title" class="project-title" hidden><i data-icon="folder"></i><span id="project-name"></span></div>
+  <button id="open-folder" class="border-button" hidden><i data-icon="folder-open"></i> Open Folder</button>
 </header>
-<div class="workspace">
+<main id="home" class="home">
+  <section class="home-content" aria-labelledby="home-title">
+    <div class="home-icon"><i data-icon="folder-open"></i></div>
+    <h1 id="home-title">Open a project folder</h1>
+    <p>Choose the folder that contains your LaTeX project, or open an empty folder to start one.</p>
+    <button id="home-open-folder" class="primary-button"><i data-icon="folder-open"></i> Open Folder</button>
+    <p id="home-status" role="status" hidden></p>
+  </section>
+</main>
+<div id="workspace" class="workspace" hidden>
   <aside class="activity" aria-label="Workspace views">
     <button id="toggle-sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle Explorer" aria-label="Toggle Explorer"><i data-icon="files"></i></button>
     <button id="search" title="Find in file" aria-label="Find in file"><i data-icon="search"></i></button>
@@ -24,8 +33,12 @@
   </aside>
   <aside class="sidebar" id="sidebar">
     <section class="explorer scroll-area">
-      <div class="section-heading"><span>EXPLORER</span><button id="new-file" title="New file" aria-label="New file"><i data-icon="file-plus"></i></button></div>
-      <button class="folder-heading" id="project-toggle"><i data-icon="chevron-down"></i><span id="tree-name">DIFFERENTIAL GEOMETRY</span></button>
+      <div class="section-heading"><span>EXPLORER</span><div class="explorer-actions">
+        <button id="new-file" title="New file" aria-label="New file"><i data-icon="file-plus"></i></button>
+        <button id="new-folder" title="New folder" aria-label="New folder"><i data-icon="folder-plus"></i></button>
+      </div></div>
+      <button class="folder-heading" id="project-toggle" aria-expanded="true"><i data-icon="chevron-down"></i><span id="tree-name"></span></button>
+      <p id="copy-note" class="sidebar-note" hidden>Imported copy. Save File downloads the active file.</p>
       <div id="file-tree"></div>
     </section>
     <section class="outline scroll-area">
@@ -55,24 +68,7 @@
         <div><button id="zoom-out" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button><button id="zoom" title="Reset zoom">100%</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button><span class="divider"></span><button id="fit" title="Fit to width" aria-label="Fit to width"><i data-icon="maximize"></i></button><a id="download" title="Download PDF" aria-label="Download PDF"><i data-icon="download"></i></a></div>
       </div>
       <div class="preview-scroll scroll-area" id="preview-scroll">
-        <div class="paper" id="paper">
-          <article id="sample-preview">
-            <header><h1>On the Geometry of<br>Curved Surfaces</h1><p>Alex Morgan</p><p>October 2025</p></header>
-            <section class="abstract"><h4>Abstract</h4><p>These notes introduce the intrinsic geometry of smooth surfaces. We review the first fundamental form, derive Gaussian curvature, and illustrate the theory with the unit sphere.</p></section>
-            <h2>1 &nbsp; Introduction</h2>
-            <p>The geometry of a surface can be studied from within the surface itself. Intrinsic quantities such as arc length and Gaussian curvature depend only on the metric, regardless of how the surface is embedded in space.</p>
-            <h2>2 &nbsp; Preliminaries</h2>
-            <h3>2.1 &nbsp; The first fundamental form</h3>
-            <p>Let <em>X</em>(<em>u, v</em>) be a smooth parametrization of a surface. The first fundamental form is given by</p>
-            <div class="equation"><em>I = E du</em>² + 2<em>F du dv</em> + <em>G dv</em>².<span>(1)</span></div>
-            <h2>3 &nbsp; Gaussian Curvature</h2>
-            <p>Gaussian curvature is the product of the principal curvatures at a point.</p>
-            <h3>3.1 &nbsp; Example: the unit sphere</h3>
-            <p>The unit sphere has constant Gaussian curvature <em>K</em> = 1.</p>
-            <h2>4 &nbsp; Conclusion</h2>
-            <p>The first fundamental form determines the intrinsic geometry of a surface.</p>
-            <footer>1</footer>
-          </article>
+        <div class="paper" id="paper" hidden>
           <iframe id="native-pdf" title="Compiled PDF" hidden></iframe>
         </div>
         <div id="pdf-pages" hidden></div>
@@ -81,8 +77,8 @@
     </section>
   </main>
 </div>
-<footer class="status"><div><span><i data-icon="branch"></i> main</span><button id="status-errors" title="Compiler output"><i data-icon="circle-x"></i><span id="error-count">0</span><i data-icon="warning"></i><span id="warning-count">0</span></button></div><div><span id="compile-status" role="status"><i data-icon="circle-check"></i> Sample preview</span><span id="position">Ln 1, Col 1</span><span class="encoding">UTF-8</span><span>LaTeX</span></div></footer>
+<footer id="status-bar" class="status" hidden><div><span><i data-icon="branch"></i> main</span><button id="status-errors" title="Compiler output"><i data-icon="circle-x"></i><span id="error-count">0</span><i data-icon="warning"></i><span id="warning-count">0</span></button></div><div><span id="compile-status" role="status"><i data-icon="circle-check"></i> Ready</span><span id="position">Ln 1, Col 1</span><span class="encoding">UTF-8</span><span>LaTeX</span></div></footer>
 <input id="folder-input" type="file" webkitdirectory multiple hidden>
-<dialog id="dialog"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="dialog-actions"><button value="cancel">Cancel</button><button value="ok" class="outline-button">Done</button></div></form></dialog>
+<dialog id="dialog" aria-labelledby="dialog-title"><form><h2 id="dialog-title"></h2><div id="dialog-content"></div><p id="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" id="dialog-cancel">Cancel</button><button type="submit" id="dialog-confirm" class="outline-button">Done</button></div></form></dialog>
 </body>
 </html>

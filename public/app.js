@@ -1,5 +1,4 @@
 import { icon, hydrateIcons } from './icons.js';
-import { sampleFiles, sampleName } from './sample.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
@@ -18,28 +17,33 @@ function openStorage() {
   });
 }
 const storage = openStorage().catch(() => null);
-async function readWorkspace() {
-  const db = await storage;
-  if (!db) return null;
+const database = await storage;
+async function workspaceHistory() {
+  if (!database) return [];
   return new Promise(resolve => {
-    const request = db.transaction('workspace').objectStore('workspace').get('current');
+    const request = database.transaction('workspace').objectStore('workspace').getAll();
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
+    request.onerror = () => resolve([]);
   });
 }
-const saved = await readWorkspace();
-let project = saved?.project ?? sampleName;
-let files = new Map(saved?.files ?? Object.entries(sampleFiles));
-let entry = saved?.entry ?? 'main.tex';
-let active = saved?.active ?? entry;
-let tabs = saved?.tabs ?? (active ? [active] : []);
+const history = new Map((await workspaceHistory()).filter(record => record.directory).map(record => [record.id, record]));
+let project = '';
+let files = new Map();
+let folders = new Set();
+let drafts = new Map();
+let entry = null;
+let active = null;
+let tabs = [];
 let directory = null;
-let directoryHandles = new Map();
+let workspaceId = null;
+let workspaceOpen = false;
+let changingFolder = false;
+let fileOperation = false;
+let copyChanged = false;
 let folderOpen = true;
 let outlineOpen = true;
-let collapsed = new Set(['figures']);
-let isSample = !saved || saved.isSample;
-let auto = saved?.auto ?? false;
+let collapsed = new Set();
+let auto = localStorage.getItem('typeset.auto') === 'true';
 let autoTimer;
 let worker;
 let compileTimer;
@@ -56,36 +60,51 @@ let zoom = 1;
 let fitWidth = false;
 let nativeMode = false;
 
-async function persist() {
-  const snapshot = { project, files: [...files], entry, active, tabs: [...tabs], auto, isSample };
-  const db = await storage;
-  if (db) db.transaction('workspace', 'readwrite').objectStore('workspace').put(snapshot, 'current');
+function persist() {
+  if (!directory) return;
+  const snapshot = { id: workspaceId, directory, drafts: [...drafts], entry, active, tabs: [...tabs] };
+  history.set(workspaceId, snapshot);
+  if (database) {
+    database.transaction('workspace', 'readwrite').objectStore('workspace').put(snapshot, workspaceId);
+  }
+}
+
+function rowActions(path, kind) {
+  return '<button class="row-actions" data-actions="' + escape(path) + '" data-kind="' + kind
+    + '" aria-label="Actions for ' + escape(path) + '" aria-haspopup="true" aria-expanded="false">' + icon('ellipsis') + '</button>';
 }
 
 function renderTree() {
+  closeRowMenu();
   $('project-name').textContent = project;
   $('tree-name').textContent = project;
   $('project-toggle').firstElementChild.outerHTML = icon(folderOpen ? 'chevron-down' : 'chevron-right');
   $('project-toggle').setAttribute('aria-expanded', folderOpen);
   $('file-tree').hidden = !folderOpen;
-  const root = {};
-  for (const path of files.keys()) {
-    const parts = path.split('/');
-    let node = root;
-    for (const dirname of parts.slice(0, -1)) node = Object.hasOwn(node, dirname) ? node[dirname] : Object.defineProperty(node, dirname, { value: {}, enumerable: true })[dirname];
-    if (filename(path) !== '.keep') Object.defineProperty(node, filename(path), { value: path, enumerable: true });
+
+  const children = new Map();
+  function add(path, folder) {
+    const parent = parentPath(path);
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push({ path, folder });
   }
-  function rows(node, depth = 0, prefix = '') {
-    return Object.entries(node).map(([name, value]) => {
-      const folder = typeof value !== 'string';
-      const path = prefix + name;
+  for (const path of folders) add(path, true);
+  for (const path of files.keys()) add(path, false);
+
+  function rows(parent, depth = 0) {
+    return (children.get(parent) ?? []).sort((a, b) => Number(b.folder) - Number(a.folder)
+      || filename(a.path).localeCompare(filename(b.path))).map(({ path, folder }) => {
       const open = !collapsed.has(path);
-      if (folder) return '<button class="tree-row" style="padding-left:' + (12 + depth * 15) + 'px" data-folder="' + escape(path) + '" aria-expanded="' + open + '">' + icon(open ? 'chevron-down' : 'chevron-right') + icon('folder') + '<span>' + escape(name) + '</span></button>' + (open ? rows(value, depth + 1, path + '/') : '');
-      const current = value === active ? ' aria-current="true"' : '';
-      return '<button class="tree-row"' + current + ' style="padding-left:' + (22 + depth * 15) + 'px" data-file="' + escape(value) + '" title="' + escape(value) + '">' + fileMark(value) + '<span>' + escape(name) + '</span></button>';
+      const state = folder ? ' data-folder="' + escape(path) + '" aria-expanded="' + open + '"'
+        : ' data-file="' + escape(path) + '"' + (path === active ? ' aria-current="true"' : '');
+      const mark = folder ? icon(open ? 'chevron-down' : 'chevron-right') + icon('folder') : fileMark(path);
+      const button = '<button class="tree-row"' + state + ' style="padding-left:' + ((folder ? 12 : 22) + depth * 15)
+        + 'px" title="' + escape(path) + '">' + mark + '<span>' + escape(filename(path)) + '</span></button>';
+      return '<div class="tree-item">' + button + rowActions(path, folder ? 'folder' : 'file') + '</div>'
+        + (folder && open ? rows(path, depth + 1) : '');
     }).join('');
   }
-  $('file-tree').innerHTML = rows(root) || '<p class="sidebar-note">No files in this folder.</p>';
+  $('file-tree').innerHTML = rows('') || '<p class="sidebar-note">No files in this folder.</p>';
 }
 
 function renderTabs() {
@@ -117,7 +136,7 @@ function outlineItems() {
 }
 
 function renderOutline() {
-  const headings = active?.endsWith('.tex') ? outlineItems() : [];
+  const headings = active && /\.tex$/i.test(active) ? outlineItems() : [];
   const base = headings.length ? Math.min(...headings.map(item => item.level)) : 0;
   $('outline-tree').innerHTML = headings.map(({ line, level, title, number }) => '<button class="outline-row" data-line="' + line + '" style="padding-left:' + (15 + (level - base) * 12) + 'px">' + icon('hash') + '<span>' + escape([number, title].filter(Boolean).join('  ')) + '</span></button>').join('') || '<p class="sidebar-note">No sections in this file.</p>';
 }
@@ -204,60 +223,177 @@ function showFind() {
 }
 function toggleLogs(force = $('logs').hidden) { $('logs').hidden = !force; }
 
-async function importProject(name, source, handle = null) {
-  if (!source.length) return showStatus('The folder contains no files', 'warning', 'warn');
+function parentPath(path) {
+  return path.slice(0, Math.max(0, path.lastIndexOf('/')));
+}
+
+function mainFile() {
+  const texFiles = [...files.keys()].filter(path => /\.tex$/i.test(path));
+  const documents = texFiles.filter(path => /\\documentclass\b/.test(files.get(path)));
+  return (documents.includes('main.tex') ? 'main.tex' : documents[0]) ?? texFiles[0] ?? null;
+}
+
+function setWorkspaceVisible(open) {
+  workspaceOpen = open;
+  $('home').hidden = open;
+  for (const id of ['menus', 'project-title', 'open-folder', 'workspace', 'status-bar']) $(id).hidden = !open;
+}
+
+function resetBuild() {
   epoch++;
+  buildQueued = false;
+  clearTimeout(autoTimer);
+  clearPdf();
+  setCounts();
+  $('log-text').textContent = 'Compiler output appears after a build.';
+  toggleLogs(false);
+}
+
+function importProject(name, source, subfolders, handle = null, previous = null) {
   project = name;
   files = new Map(source);
+  folders = subfolders;
   directory = handle;
-  directoryHandles = new Map();
-  entry = [...files.keys()].find(path => path === 'main.tex' && /\\documentclass\b/.test(files.get(path)))
-    ?? [...files.keys()].find(path => path.endsWith('.tex') && /\\documentclass\b/.test(files.get(path)))
-    ?? [...files.keys()].find(path => path.endsWith('.tex')) ?? null;
-  active = entry ?? [...files.keys()].find(textFile) ?? null;
-  tabs = active ? [active] : [];
+  workspaceId = handle ? previous?.id ?? crypto.randomUUID() : null;
+  drafts = new Map((previous?.drafts ?? []).filter(([path]) => typeof files.get(path) === 'string'));
+  for (const [path, contents] of drafts) files.set(path, contents);
+  entry = files.has(previous?.entry) ? previous.entry : mainFile();
+  active = previous && previous.active === null ? null : files.has(previous?.active)
+    ? previous.active : entry ?? files.keys().next().value ?? null;
+  tabs = (previous?.tabs ?? []).filter(path => files.has(path));
+  if (active && !tabs.includes(active)) tabs.push(active);
   collapsed = new Set();
   folderOpen = true;
-  isSample = false;
-  clearPdf();
+  copyChanged = false;
+  $('copy-note').hidden = Boolean(handle);
+  $('findbar').hidden = true;
+  setWorkspaceVisible(true);
+  resetBuild();
   refreshEditor();
   persist();
   if (entry) compile();
-  else showStatus('Select a main TeX file', 'warning', 'warn');
+  else showStatus('Create or open a TeX file', 'file');
 }
 
-async function openFolder() {
-  if (!window.showDirectoryPicker) return $('folder-input').click();
+function closeFolder() {
+  if (changingFolder || fileOperation || !confirmLeaveCopy()) return;
+  resetBuild();
+  directory = workspaceId = active = entry = null;
+  files.clear();
+  folders.clear();
+  drafts.clear();
+  tabs = [];
+  copyChanged = false;
+  refreshEditor();
+  setWorkspaceVisible(false);
+  setHomeStatus('');
+  $('home-open-folder').focus();
+}
+
+function confirmLeaveCopy() {
+  return !copyChanged || window.confirm('Leave this imported folder? Changes to the imported copy will be lost.');
+}
+
+function setHomeStatus(message) {
+  const text = message || (!window.showDirectoryPicker
+    ? 'This browser imports a copy of a folder containing at least one file.' : '');
+  $('home-status').textContent = text;
+  $('home-status').hidden = !text;
+}
+
+function folderError(error) {
+  const message = 'Could not open folder. ' + error.message;
+  if (workspaceOpen) showStatus(message, 'warning', 'warn');
+  else setHomeStatus(message);
+}
+
+function skipEntry(name) {
+  return name.startsWith('.') || name === 'node_modules';
+}
+
+async function readProjectFile(file, path) {
+  if (textFile(path)) return file.text();
+  const bytes = new Uint8Array(await file.arrayBuffer());
   try {
+    const contents = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(contents)) return contents;
+  } catch {
+    // The file contains binary data.
+  }
+  return bytes;
+}
+
+async function loadFolder(load) {
+  setHomeStatus('');
+  changingFolder = true;
+  $('home-open-folder').disabled = $('open-folder').disabled = true;
+  $('workspace').inert = $('menus').inert = true;
+  try {
+    await load();
+  } catch (error) {
+    if (error.name !== 'AbortError') folderError(error);
+  } finally {
+    changingFolder = false;
+    $('home-open-folder').disabled = $('open-folder').disabled = false;
+    $('workspace').inert = $('menus').inert = false;
+    if (!workspaceOpen) $('home-open-folder').focus();
+    else if (active) code.focus();
+    else if (!$('sidebar').hidden) $('new-file').focus();
+    else $('toggle-sidebar').focus();
+  }
+}
+
+function openFolder() {
+  if (changingFolder || fileOperation || !confirmLeaveCopy()) return;
+  if (!window.showDirectoryPicker) return $('folder-input').click();
+  return loadFolder(async () => {
     const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
     const source = [];
+    const subfolders = new Set();
     async function walk(folder, prefix = '') {
       for await (const [name, item] of folder.entries()) {
-        if (name.startsWith('.') || name === 'node_modules') continue;
+        if (skipEntry(name)) continue;
         const path = prefix + name;
-        if (item.kind === 'directory') await walk(item, path + '/');
-        else {
-          const file = await item.getFile();
-          source.push([path, textFile(path) ? await file.text() : new Uint8Array(await file.arrayBuffer())]);
+        if (item.kind === 'directory') {
+          subfolders.add(path);
+          await walk(item, path + '/');
+        } else {
+          source.push([path, await readProjectFile(await item.getFile(), path)]);
         }
       }
     }
     await walk(handle);
-    await importProject(handle.name, source, handle);
-  } catch (error) {
-    if (error.name !== 'AbortError') $('folder-input').click();
-  }
+    let previous;
+    for (const snapshot of history.values()) {
+      if (await snapshot.directory.isSameEntry(handle)) {
+        previous = snapshot;
+        break;
+      }
+    }
+    importProject(handle.name, source, subfolders, handle, previous);
+  });
 }
-$('folder-input').addEventListener('change', async event => {
+
+$('folder-input').addEventListener('change', event => {
   const selected = Array.from(event.target.files);
-  if (!selected.length) return;
-  const name = selected[0].webkitRelativePath.split('/')[0];
-  const source = await Promise.all(selected.filter(file => !file.webkitRelativePath.split('/').some(part => part.startsWith('.'))).map(async file => {
-    const path = file.webkitRelativePath.slice(name.length + 1);
-    return [path, textFile(path) ? await file.text() : new Uint8Array(await file.arrayBuffer())];
-  }));
   event.target.value = '';
-  await importProject(name, source);
+  if (!selected.length) {
+    if (!workspaceOpen) setHomeStatus('This browser needs a folder containing at least one file.');
+    return;
+  }
+  loadFolder(async () => {
+    const name = selected[0].webkitRelativePath.split('/')[0];
+    const subfolders = new Set();
+    const source = [];
+    for (const file of selected) {
+      const parts = file.webkitRelativePath.split('/').slice(1);
+      if (parts.some(skipEntry)) continue;
+      const path = parts.join('/');
+      for (let i = 1; i < parts.length; i++) subfolders.add(parts.slice(0, i).join('/'));
+      source.push([path, await readProjectFile(file, path)]);
+    }
+    importProject(name, source, subfolders);
+  });
 });
 
 function saveDownload(contents, name, type) {
@@ -268,56 +404,252 @@ function saveDownload(contents, name, type) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-async function saveFile() {
-  if (!active) return;
-  const path = active;
-  const contents = files.get(path);
-  if (!directory) return saveDownload(contents, filename(path), textFile(path) ? 'text/plain' : 'application/octet-stream');
+
+async function directoryAt(path) {
+  let folder = directory;
+  for (const part of path ? path.split('/') : []) folder = await folder.getDirectoryHandle(part);
+  return folder;
+}
+
+async function writeFile(handle, contents) {
+  const stream = await handle.createWritable();
   try {
-    let handle = directoryHandles.get(path);
-    if (!handle) {
-      let folder = directory;
-      const parts = path.split('/');
-      for (const part of parts.slice(0, -1)) folder = await folder.getDirectoryHandle(part, { create: true });
-      handle = await folder.getFileHandle(parts.at(-1), { create: true });
-      directoryHandles.set(path, handle);
-    }
-    const stream = await handle.createWritable();
     await stream.write(contents);
     await stream.close();
-    showStatus('Saved ' + filename(path), 'circle-check');
   } catch (error) {
-    showStatus('Could not save ' + filename(path), 'warning', 'warn');
-    $('log-text').textContent = error.message;
-    toggleLogs(true);
+    await stream.abort().catch(() => {});
+    throw error;
   }
 }
-function modal(title, markup, onDone) {
-  const dialog = $('dialog');
+
+async function saveFile() {
+  if (!active || fileOperation || changingFolder) return;
+  const path = active;
+  const contents = files.get(path);
+  if (!directory) return saveDownload(contents, filename(path), typeof contents === 'string' ? 'text/plain' : 'application/octet-stream');
+  fileOperation = true;
+  try {
+    const parent = await directoryAt(parentPath(path));
+    await writeFile(await parent.getFileHandle(filename(path)), contents);
+    if (files.get(path) === contents) drafts.delete(path);
+    persist();
+    showStatus('Saved ' + filename(path), 'circle-check');
+  } catch (error) {
+    showStatus('Could not save ' + filename(path) + '. ' + error.message, 'warning', 'warn');
+  } finally {
+    fileOperation = false;
+  }
+}
+
+const dialog = $('dialog');
+$('dialog-cancel').onclick = () => dialog.close();
+dialog.addEventListener('cancel', event => { if ($('dialog-confirm').disabled) event.preventDefault(); });
+function modal(title, markup, onDone, confirmLabel = 'Done') {
+  if (!workspaceOpen || changingFolder || fileOperation || dialog.open) return;
   $('dialog-title').textContent = title;
   $('dialog-content').innerHTML = markup;
-  dialog.returnValue = 'cancel';
-  dialog.onclose = () => { if (dialog.returnValue === 'ok') onDone(); };
+  $('dialog-error').hidden = true;
+  $('dialog-confirm').textContent = confirmLabel;
+  dialog.querySelector('form').onsubmit = async event => {
+    event.preventDefault();
+    if (fileOperation) return;
+    fileOperation = $('dialog-confirm').disabled = $('dialog-cancel').disabled = true;
+    const input = $('file-path');
+    if (input) input.readOnly = true;
+    try {
+      await onDone();
+      dialog.close();
+    } catch (error) {
+      $('dialog-error').textContent = error.message;
+      $('dialog-error').hidden = false;
+    } finally {
+      fileOperation = $('dialog-confirm').disabled = $('dialog-cancel').disabled = false;
+      if (input) input.readOnly = false;
+      if (dialog.open) (input ?? $('dialog-confirm')).focus();
+      else if (active && !code.readOnly) code.focus();
+      else $('new-file').focus();
+    }
+  };
   dialog.showModal();
 }
-function newFile() {
-  modal('New file', '<input id="new-path" type="text" required placeholder="sections/introduction.tex" aria-label="File path">', () => {
-    const path = $('new-path').value.trim().replace(/\\/g, '/');
-    if (!path || path.split('/').some(part => !part || part === '.' || part === '..') || files.has(path)
-      || [...files.keys()].some(file => file.startsWith(path + '/') || path.startsWith(file + '/'))) {
-      showStatus('Choose a new relative file path', 'warning', 'warn');
-      return;
-    }
-    files.set(path, '');
-    if (!entry && path.endsWith('.tex')) entry = path;
-    openFile(path, true);
-  });
+
+function validateDestination(path, oldPath) {
+  if (!path || path.split('/').some(part => skipEntry(part) || !part.trim() || /[<>:"|?*\x00-\x1f]|[ .]$/.test(part)
+    || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
+    throw new Error('Enter a valid path relative to the project folder.');
+  }
+  if (path !== oldPath && (files.has(path) || folders.has(path))) {
+    throw new Error('A file or folder already exists at that path.');
+  }
 }
+
+async function ensureUnused(folder, name) {
+  try {
+    await folder.getFileHandle(name);
+  } catch (error) {
+    if (error.name === 'NotFoundError') return;
+    if (error.name !== 'TypeMismatchError') throw error;
+  }
+  throw new Error('A file or folder already exists at that path.');
+}
+
+async function createInProject(path, isFolder) {
+  const parents = [];
+  for (let parent = parentPath(path); parent; parent = parentPath(parent)) {
+    if (files.has(parent)) throw new Error('A file blocks the destination folder.');
+    parents.unshift(parent);
+  }
+  if (directory) {
+    const created = [];
+    let folder = directory;
+    try {
+      for (const parent of parents) {
+        const name = filename(parent);
+        try {
+          folder = await folder.getDirectoryHandle(name);
+        } catch (error) {
+          if (error.name !== 'NotFoundError') throw error;
+          const containingFolder = folder;
+          folder = await folder.getDirectoryHandle(name, { create: true });
+          created.push([containingFolder, name]);
+        }
+      }
+      const name = filename(path);
+      await ensureUnused(folder, name);
+      if (isFolder) await folder.getDirectoryHandle(name, { create: true });
+      else await folder.getFileHandle(name, { create: true });
+    } catch (error) {
+      let cleanupFailed = false;
+      for (const [containingFolder, name] of created.reverse()) {
+        await containingFolder.removeEntry(name).catch(() => { cleanupFailed = true; });
+      }
+      if (cleanupFailed) throw new Error(error.message + ' Some new folders could not be cleaned up.');
+      throw error;
+    }
+  }
+  for (const parent of parents) folders.add(parent);
+}
+
+function pathInput(path = '', placeholder = 'main.tex') {
+  const escaped = escape(path);
+  return '<label for="file-path">Path relative to the project folder</label>'
+    + '<input id="file-path" type="text" required autofocus value="' + escaped + '" placeholder="' + placeholder + '">';
+}
+
+function enteredPath() {
+  return $('file-path').value.trim().replace(/\\/g, '/');
+}
+
+function reveal(path) {
+  folderOpen = true;
+  for (let parent = parentPath(path); parent; parent = parentPath(parent)) collapsed.delete(parent);
+}
+
+function afterFileChange(previousEntry, message) {
+  if (!directory) copyChanged = true;
+  clearTimeout(autoTimer);
+  buildQueued = false;
+  epoch++;
+  if (entry !== previousEntry) clearPdf();
+  refreshEditor();
+  persist();
+  showStatus(message);
+  if (auto && entry) autoTimer = setTimeout(compile, 1000);
+}
+
+function newItem(kind, parent = '') {
+  const folder = kind === 'folder';
+  modal('New ' + kind, pathInput(parent ? parent + '/' : '', folder ? 'sections' : 'main.tex'), async () => {
+    const path = enteredPath();
+    validateDestination(path);
+    await createInProject(path, folder);
+    const previousEntry = entry;
+    if (folder) folders.add(path);
+    else {
+      files.set(path, '');
+      if (!entry && /\.tex$/i.test(path)) entry = path;
+      active = path;
+      tabs.push(path);
+    }
+    reveal(path);
+    afterFileChange(previousEntry, 'Created ' + filename(path));
+  }, 'Create');
+}
+
+function renameFile(path) {
+  if (!files.has(path)) return;
+  modal('Rename or move file', pathInput(path), async () => {
+    const next = enteredPath();
+    validateDestination(next, path);
+    if (next === path) return;
+    const parent = parentPath(next);
+    if (parent && !folders.has(parent)) throw new Error('Create the destination folder first.');
+    let contents = files.get(path);
+    if (directory) {
+      const target = await directoryAt(parent);
+      await ensureUnused(target, filename(next));
+      const source = await directoryAt(parentPath(path));
+      const original = await source.getFileHandle(filename(path));
+      const data = drafts.has(path) ? contents : await original.getFile();
+      if (data instanceof File) contents = await readProjectFile(data, next);
+      const copy = await target.getFileHandle(filename(next), { create: true });
+      try {
+        await writeFile(copy, data);
+        await source.removeEntry(filename(path));
+      } catch (error) {
+        try {
+          await target.removeEntry(filename(next));
+        } catch {
+          throw new Error(error.message + ' The destination could not be cleaned up.');
+        }
+        throw error;
+      }
+    }
+    const previousEntry = entry;
+    files.delete(path);
+    files.set(next, contents);
+    drafts.delete(path);
+    tabs = tabs.map(tab => tab === path ? next : tab);
+    if (active === path) active = next;
+    if (entry === path) entry = /\.tex$/i.test(next) ? next : mainFile();
+    reveal(next);
+    afterFileChange(previousEntry, 'Renamed ' + filename(path) + ' to ' + filename(next));
+  }, 'Rename');
+}
+
+function deleteItem(path, kind) {
+  const folder = kind === 'folder';
+  if (!(folder ? folders : files).has(path)) return;
+  const effect = directory ? ' This removes it from the project folder on disk.' : ' This removes it from the imported copy.';
+  modal('Delete ' + kind, '<p>Delete <strong>' + escape(path) + '</strong>?' + effect + '</p>', async () => {
+    if (folder && [...folders, ...files.keys()].some(item => item.startsWith(path + '/'))) {
+      throw new Error('The folder must be empty.');
+    }
+    if (directory) {
+      const parent = await directoryAt(parentPath(path));
+      await parent.removeEntry(filename(path));
+    }
+    const previousEntry = entry;
+    if (folder) {
+      folders.delete(path);
+      collapsed.delete(path);
+    } else {
+      files.delete(path);
+      drafts.delete(path);
+      const index = tabs.indexOf(path);
+      tabs = tabs.filter(tab => tab !== path);
+      if (active === path) active = tabs[Math.max(0, index - 1)] ?? null;
+      if (entry === path) entry = mainFile();
+    }
+    afterFileChange(previousEntry, 'Deleted ' + filename(path));
+  }, 'Delete');
+}
+
 function settings() {
   modal('Settings', '<label><input type="checkbox" id="auto-setting"' + (auto ? ' checked' : '') + '> Recompile automatically after edits</label>', () => {
     auto = $('auto-setting').checked;
     clearTimeout(autoTimer);
-    persist();
+    localStorage.setItem('typeset.auto', String(auto));
   });
 }
 function showStatus(message, symbol = 'circle-check', style = '') {
@@ -329,13 +661,13 @@ function setCounts(errors = 0, warnings = 0) {
   $('warning-count').textContent = warnings;
 }
 function updatePdfControls() {
-  const total = pdfDoc?.numPages ?? (isSample ? 1 : null);
+  const total = pdfDoc?.numPages;
   $('page-number').value = total ? page : '–';
   $('page-count').textContent = total ?? '–';
   $('page-number').disabled = !total || nativeMode;
   $('previous').disabled = page <= 1 || !total;
   $('next').disabled = !total || page >= total;
-  for (const id of ['zoom-out', 'zoom-in', 'zoom', 'fit']) $(id).disabled = nativeMode || !pdfDoc && !isSample;
+  for (const id of ['zoom-out', 'zoom-in', 'zoom', 'fit']) $(id).disabled = nativeMode || !pdfDoc;
   $('zoom').textContent = fitWidth ? 'Fit' : Math.round(zoom * 100) + '%';
 }
 function clearPdf() {
@@ -347,7 +679,7 @@ function clearPdf() {
   nativeMode = false;
   $('download').removeAttribute('href');
   $('native-pdf').removeAttribute('src');
-  $('native-pdf').hidden = $('pdf-pages').hidden = $('sample-preview').hidden = true;
+  $('native-pdf').hidden = $('pdf-pages').hidden = true;
   $('empty-preview').hidden = false;
   $('paper').hidden = true;
   updatePdfControls();
@@ -490,7 +822,7 @@ async function showPdf(bytes, path, buildEpoch) {
   page = Math.min(page, newDoc?.numPages ?? 1);
   $('download').href = pdfUrl;
   $('download').download = filename(path).replace(/\.tex$/i, '.pdf');
-  $('sample-preview').hidden = $('empty-preview').hidden = true;
+  $('empty-preview').hidden = true;
   $('paper').hidden = !nativeMode;
   $('native-pdf').hidden = !nativeMode;
   $('pdf-pages').hidden = nativeMode;
@@ -552,6 +884,7 @@ async function finishBuild(data, buildEpoch, path) {
   }
 }
 function compile() {
+  if (!workspaceOpen) return;
   clearTimeout(autoTimer);
   if (!entry || !files.has(entry)) {
     showStatus('Select a main TeX file', 'warning', 'warn');
@@ -587,17 +920,68 @@ function toggleSidebar() {
   $('toggle-sidebar').setAttribute('aria-expanded', String(!sidebar.hidden));
 }
 function setMain() {
-  if (!active?.endsWith('.tex')) return showStatus('Open a .tex file to set it as main', 'warning', 'warn');
+  if (!active || !/\.tex$/i.test(active)) return showStatus('Open a .tex file to set it as main', 'warning', 'warn');
   entry = active;
   persist();
   showStatus('Main file set to ' + filename(entry));
 }
 const menus = {
-  File: [['Open Folder…', openFolder], ['New File…', newFile], ['Save File', saveFile, 'Ctrl+S']],
+  File: [
+    ['Open Folder?', openFolder], ['Close Folder', closeFolder],
+    ['New File?', () => newItem('file')], ['New Folder?', () => newItem('folder')],
+    ['Rename or Move Active File?', () => renameFile(active), null, () => !active],
+    ['Delete Active File?', () => deleteItem(active, 'file'), null, () => !active],
+    ['Save File', saveFile, 'Ctrl+S', () => !active]
+  ],
   Edit: [['Undo', () => { code.focus(); document.execCommand('undo'); }], ['Redo', () => { code.focus(); document.execCommand('redo'); }], ['Find…', showFind, 'Ctrl+F']],
   View: [['Toggle Explorer', toggleSidebar], ['Compiler Output', () => toggleLogs()], ['Fit PDF to Width', () => $('fit').click()], ['Settings…', settings]],
   LaTeX: [['Recompile', compile, 'Ctrl+Enter'], ['Set Active File as Main', setMain], ['Download PDF', () => { if (pdfUrl) $('download').click(); }]]
 };
+let rowMenu;
+let rowTrigger;
+function closeRowMenu(restoreFocus = false) {
+  rowMenu?.remove();
+  rowTrigger?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) rowTrigger?.focus();
+  rowMenu = rowTrigger = null;
+}
+
+function showRowMenu(trigger, x, y) {
+  const wasOpen = rowTrigger === trigger;
+  closeMenus();
+  closeRowMenu();
+  if (wasOpen) return;
+  const { actions: path, kind } = trigger.dataset;
+  const bounds = trigger.getBoundingClientRect();
+  rowTrigger = trigger;
+  rowTrigger.setAttribute('aria-expanded', 'true');
+  rowMenu = document.createElement('div');
+  rowMenu.className = 'menu row-menu';
+  const actions = kind === 'folder'
+    ? [['New File?', () => newItem('file', path)], ['New Folder?', () => newItem('folder', path)]]
+    : [['Rename or Move?', () => renameFile(path)]];
+  actions.push(['Delete?', () => deleteItem(path, kind)]);
+  for (const [label, action] of actions) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => { closeRowMenu(true); action(); };
+    rowMenu.append(button);
+  }
+  document.body.append(rowMenu);
+  rowMenu.style.left = Math.max(4, Math.min(x ?? bounds.right, innerWidth - rowMenu.offsetWidth - 4)) + 'px';
+  rowMenu.style.top = Math.max(4, Math.min(y ?? bounds.bottom, innerHeight - rowMenu.offsetHeight - 4)) + 'px';
+  rowMenu.firstElementChild.focus();
+}
+
+$('file-tree').addEventListener('contextmenu', event => {
+  const trigger = event.target.closest('.tree-item')?.querySelector('[data-actions]');
+  if (!trigger) return;
+  event.preventDefault();
+  showRowMenu(trigger, event.clientX, event.clientY);
+});
+$('sidebar').querySelector('.explorer').addEventListener('scroll', () => closeRowMenu());
+window.addEventListener('resize', () => closeRowMenu());
+
 function closeMenus() {
   document.querySelector('.menu')?.remove();
   document.querySelectorAll('.menu-trigger').forEach(button => button.setAttribute('aria-expanded', 'false'));
@@ -610,14 +994,16 @@ for (const [name, options] of Object.entries(menus)) {
   button.addEventListener('click', () => {
     const wasOpen = button.getAttribute('aria-expanded') === 'true';
     closeMenus();
+    closeRowMenu();
     if (wasOpen) return;
     button.setAttribute('aria-expanded', 'true');
     const menu = document.createElement('div');
     menu.className = 'menu';
     menu.style.left = Math.min(button.getBoundingClientRect().left, window.innerWidth - 220) + 'px';
-    for (const [label, action, shortcut] of options) {
+    for (const [label, action, shortcut, disabled] of options) {
       const item = document.createElement('button');
       item.innerHTML = escape(label) + (shortcut ? '<kbd>' + escape(shortcut) + '</kbd>' : '');
+      item.disabled = disabled?.() ?? false;
       item.onclick = () => { closeMenus(); action(); };
       menu.append(item);
     }
@@ -627,6 +1013,9 @@ for (const [name, options] of Object.entries(menus)) {
 }
 document.addEventListener('click', event => {
   if (!event.target.closest('#menus')) closeMenus();
+  const rowAction = event.target.closest('[data-actions]');
+  if (rowAction) return showRowMenu(rowAction);
+  if (!event.target.closest('.row-menu')) closeRowMenu();
   const folder = event.target.closest('[data-folder]')?.dataset.folder;
   const file = event.target.closest('[data-file]')?.dataset.file;
   const close = event.target.closest('[data-close]')?.dataset.close;
@@ -649,6 +1038,8 @@ document.addEventListener('click', event => {
 code.addEventListener('input', () => {
   if (!active || code.readOnly) return;
   files.set(active, code.value);
+  if (directory) drafts.set(active, code.value);
+  else copyChanged = true;
   renderSource();
   persist();
   if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
@@ -670,14 +1061,20 @@ code.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('keydown', event => {
+  if (!workspaceOpen || changingFolder || dialog.open) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveFile(); }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); showFind(); }
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); compile(); }
-  if (event.key === 'Escape') { closeMenus(); $('findbar').hidden = true; }
+  if (event.key === 'Escape') {
+    closeMenus();
+    closeRowMenu(true);
+    $('findbar').hidden = true;
+  }
 });
-$('open-folder').onclick = openFolder;
+$('open-folder').onclick = $('home-open-folder').onclick = openFolder;
 $('toggle-sidebar').onclick = toggleSidebar;
-$('new-file').onclick = newFile;
+$('new-file').onclick = () => newItem('file');
+$('new-folder').onclick = () => newItem('folder');
 $('project-toggle').onclick = () => { folderOpen = !folderOpen; renderTree(); };
 $('outline-toggle').onclick = () => {
   outlineOpen = !outlineOpen;
@@ -735,14 +1132,5 @@ splitter.onkeydown = event => {
 };
 
 hydrateIcons();
+setHomeStatus('');
 if (matchMedia('(max-width: 740px)').matches) toggleSidebar();
-refreshEditor();
-if (!isSample) clearPdf();
-$('log-text').textContent = 'Compiler output appears after a build.';
-updatePdfControls();
-if (saved?.entry && !isSample) compile();
-else if (entry) {
-  fetch('/engine-module', { redirect: 'manual' }).then(response => {
-    if (response.type === 'opaqueredirect') compile();
-  }).catch(() => {});
-}

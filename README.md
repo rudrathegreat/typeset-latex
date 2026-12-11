@@ -11,9 +11,11 @@ npm install
 npm start
 ```
 
-Open http://localhost:3000. The included example opens in the editor. Choose **Open Folder** to work on a project. The app looks for a document with a LaTeX preamble and prefers a root-level `main.tex`. To choose another entry point, open that file and use **LaTeX → Set Active File as Main**.
+Open http://localhost:3000 and choose **Open Folder** on the home page. You can open an existing project or start with an empty folder in a browser that supports opening folders with write access. The app looks for a document with a LaTeX preamble and prefers a root-level `main.tex`. To choose another entry point, open that file and use **LaTeX → Set Active File as Main**.
 
-Press **Ctrl+Enter** to compile, or enable automatic compilation in **View → Settings**. Use **Ctrl+S** to save the active file. Chromium browsers can save directly into a folder opened with write access. With a file-picker import, Save File downloads a copy. Editor changes also persist in browser storage.
+Use the Explorer toolbar to create files and folders. Enter a nested path to create any missing parent folders. Use the action button beside a file to rename, move, or delete it. To move a file, enter a project-relative path in an existing folder. Folder actions let you create items inside a folder or delete it when empty. Use **File → Close Folder** to return home.
+
+Press **Ctrl+Enter** to compile, or enable automatic compilation in **View → Settings**. Use **Ctrl+S** to save the active file. With write access, Explorer changes apply directly to disk and editor drafts are restored when you reopen the same folder. In browsers that use a file-picker import, Explorer edits apply to the imported copy for the current session and **Save File** downloads the active file.
 
 ## LaTeX packages
 
@@ -46,7 +48,7 @@ When `\includegraphics` refers to a missing image, the bundled graphics package 
 
 The browser compiler runs XeTeX. Packages that require external processes, including `minted` and Biber, require a separate desktop TeX installation.
 
-The interface can start before dependencies are installed. Its initial sample illustration is replaced by the compiled PDF once compilation succeeds.
+The interface can start before dependencies are installed. The PDF preview appears after a successful build.
 
 ## Bundled font files
 
