@@ -5,9 +5,10 @@ import { extname } from 'node:path';
 
 const engineVersion = '0.1.7';
 const pdfVersion = '4.10.38';
-const publicFiles = new Set(['index.html', 'style.css', 'app.js', 'sample.js', 'icons.js', 'tex-worker.js']);
+const publicFiles = new Set(['index.html', 'style.css', 'app.js', 'sample.js', 'icons.js', 'tex-worker.js', 'Inter-Regular.woff2', 'Inter-OFL.txt']);
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.wasm': 'application/wasm', '.json': 'application/json', '.gz': 'application/gzip' };
+  '.wasm': 'application/wasm', '.json': 'application/json', '.gz': 'application/gzip',
+  '.woff2': 'font/woff2', '.txt': 'text/plain' };
 
 const engineRoot = new URL('./node_modules/glyphtex-engine/', import.meta.url);
 

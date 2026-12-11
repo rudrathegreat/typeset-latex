@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#15181d">
+<meta name="theme-color" content="#111">
 <title>Typeset — LaTeX Workspace</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
@@ -17,35 +17,35 @@
 </header>
 <div class="workspace">
   <aside class="activity" aria-label="Workspace views">
-    <button id="toggle-sidebar" class="activity-current" title="Toggle Explorer" aria-label="Toggle Explorer"><i data-icon="files"></i></button>
+    <button id="toggle-sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle Explorer" aria-label="Toggle Explorer"><i data-icon="files"></i></button>
     <button id="search" title="Find in file" aria-label="Find in file"><i data-icon="search"></i></button>
     <button id="activity-logs" title="Compiler output" aria-label="Compiler output"><i data-icon="terminal"></i></button>
     <button id="settings" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
   </aside>
   <aside class="sidebar" id="sidebar">
-    <section class="explorer">
+    <section class="explorer scroll-area">
       <div class="section-heading"><span>EXPLORER</span><button id="new-file" title="New file" aria-label="New file"><i data-icon="file-plus"></i></button></div>
       <button class="folder-heading" id="project-toggle"><i data-icon="chevron-down"></i><span id="tree-name">DIFFERENTIAL GEOMETRY</span></button>
       <div id="file-tree"></div>
     </section>
-    <section class="outline">
+    <section class="outline scroll-area">
       <button class="section-heading outline-heading" id="outline-toggle"><span><i data-icon="chevron-down"></i> OUTLINE</span><i data-icon="list"></i></button>
       <div id="outline-tree"></div>
     </section>
   </aside>
   <main class="working">
     <section class="editor-pane" aria-label="Source editor">
-      <div class="tabbar" id="tabs"></div>
+      <div class="tabbar scroll-area" id="tabs"></div>
       <div class="breadcrumbs" id="breadcrumbs"></div>
       <div class="findbar" id="findbar" hidden><input id="find-input" aria-label="Find in file" placeholder="Find in file"><button id="find-next">Next</button><button id="close-find" aria-label="Close search"><i data-icon="x"></i></button></div>
       <div class="editor">
         <div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div>
         <div class="source">
           <pre id="highlight" aria-hidden="true"></pre>
-          <textarea id="code" aria-label="LaTeX source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+          <textarea id="code" class="scroll-area" aria-label="LaTeX source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
         </div>
       </div>
-      <section class="logs" id="logs" hidden><div><strong>COMPILER OUTPUT</strong><button id="close-logs" aria-label="Close compiler output"><i data-icon="x"></i></button></div><pre id="log-text"></pre></section>
+      <section class="logs" id="logs" hidden><div><span>COMPILER OUTPUT</span><button id="close-logs" aria-label="Close compiler output"><i data-icon="x"></i></button></div><pre id="log-text" class="scroll-area"></pre></section>
     </section>
     <div id="splitter" role="separator" aria-label="Resize source and preview" aria-orientation="vertical" tabindex="0"></div>
     <section class="preview-pane" aria-label="PDF preview">
@@ -54,7 +54,7 @@
         <div><button id="previous" title="Previous page" aria-label="Previous page"><i data-icon="chevron-left"></i></button><input id="page-number" aria-label="Page number" value="1" inputmode="numeric"><span class="page-total">/ <span id="page-count">1</span></span><button id="next" title="Next page" aria-label="Next page"><i data-icon="chevron-right"></i></button></div>
         <div><button id="zoom-out" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button><button id="zoom" title="Reset zoom">100%</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button><span class="divider"></span><button id="fit" title="Fit to width" aria-label="Fit to width"><i data-icon="maximize"></i></button><a id="download" title="Download PDF" aria-label="Download PDF"><i data-icon="download"></i></a></div>
       </div>
-      <div class="preview-scroll" id="preview-scroll">
+      <div class="preview-scroll scroll-area" id="preview-scroll">
         <div class="paper" id="paper">
           <article id="sample-preview">
             <header><h1>On the Geometry of<br>Curved Surfaces</h1><p>Alex Morgan</p><p>October 2025</p></header>
@@ -83,6 +83,6 @@
 </div>
 <footer class="status"><div><span><i data-icon="branch"></i> main</span><button id="status-errors" title="Compiler output"><i data-icon="circle-x"></i><span id="error-count">0</span><i data-icon="warning"></i><span id="warning-count">0</span></button></div><div><span id="compile-status" role="status"><i data-icon="circle-check"></i> Sample preview</span><span id="position">Ln 1, Col 1</span><span class="encoding">UTF-8</span><span>LaTeX</span></div></footer>
 <input id="folder-input" type="file" webkitdirectory multiple hidden>
-<dialog id="dialog"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="dialog-actions"><button value="cancel">Cancel</button><button value="ok" class="accent">Done</button></div></form></dialog>
+<dialog id="dialog"><form method="dialog"><h2 id="dialog-title"></h2><div id="dialog-content"></div><div class="dialog-actions"><button value="cancel">Cancel</button><button value="ok" class="outline-button">Done</button></div></form></dialog>
 </body>
 </html>

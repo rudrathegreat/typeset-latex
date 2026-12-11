@@ -81,14 +81,18 @@ function renderTree() {
       const path = prefix + name;
       const open = !collapsed.has(path);
       if (folder) return '<button class="tree-row" style="padding-left:' + (12 + depth * 15) + 'px" data-folder="' + escape(path) + '" aria-expanded="' + open + '">' + icon(open ? 'chevron-down' : 'chevron-right') + icon('folder') + '<span>' + escape(name) + '</span></button>' + (open ? rows(value, depth + 1, path + '/') : '');
-      return '<button class="tree-row' + (value === active ? ' active' : '') + '" style="padding-left:' + (22 + depth * 15) + 'px" data-file="' + escape(value) + '" title="' + escape(value) + '">' + fileMark(value) + '<span>' + escape(name) + '</span></button>';
+      const current = value === active ? ' aria-current="true"' : '';
+      return '<button class="tree-row"' + current + ' style="padding-left:' + (22 + depth * 15) + 'px" data-file="' + escape(value) + '" title="' + escape(value) + '">' + fileMark(value) + '<span>' + escape(name) + '</span></button>';
     }).join('');
   }
   $('file-tree').innerHTML = rows(root) || '<p class="sidebar-note">No files in this folder.</p>';
 }
 
 function renderTabs() {
-  $('tabs').innerHTML = tabs.map(path => '<div class="tab' + (active === path ? ' active' : '') + '"><button data-file="' + escape(path) + '" title="' + escape(path) + '">' + fileMark(path) + escape(filename(path)) + '</button><button data-close="' + escape(path) + '" aria-label="Close ' + escape(filename(path)) + '">' + icon('x') + '</button></div>').join('');
+  $('tabs').innerHTML = tabs.map(path => {
+    const current = path === active ? ' aria-current="true"' : '';
+    return '<div class="tab"><button' + current + ' data-file="' + escape(path) + '" title="' + escape(path) + '">' + fileMark(path) + escape(filename(path)) + '</button><button data-close="' + escape(path) + '" aria-label="Close ' + escape(filename(path)) + '">' + icon('x') + '</button></div>';
+  }).join('');
   $('breadcrumbs').innerHTML = active ? escape(project) + icon('chevron-right') + active.split('/').map(escape).join(icon('chevron-right')) : 'No file open';
 }
 
@@ -570,7 +574,7 @@ function toggleSidebar() {
   const sidebar = $('sidebar');
   sidebar.hidden = !sidebar.hidden;
   sidebar.parentElement.classList.toggle('sidebar-hidden', sidebar.hidden);
-  $('toggle-sidebar').classList.toggle('activity-current', !sidebar.hidden);
+  $('toggle-sidebar').setAttribute('aria-expanded', String(!sidebar.hidden));
 }
 function setMain() {
   if (!active?.endsWith('.tex')) return showStatus('Open a .tex file to set it as main', 'warning', 'warn');
@@ -640,6 +644,14 @@ code.addEventListener('input', () => {
   if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
 });
 code.addEventListener('scroll', syncScroll);
+for (const area of document.querySelectorAll('.scroll-area')) {
+  let idleTimer;
+  area.addEventListener('scroll', () => {
+    area.classList.add('is-scrolling');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => area.classList.remove('is-scrolling'), 900);
+  }, { passive: true });
+}
 for (const event of ['select', 'click', 'keyup']) code.addEventListener(event, cursorPosition);
 code.addEventListener('keydown', event => {
   if (event.key === 'Tab' && !event.shiftKey && !code.readOnly) {
