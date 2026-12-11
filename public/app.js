@@ -4,7 +4,7 @@ import { sampleFiles, sampleName } from './sample.js';
 const $ = id => document.getElementById(id);
 const code = $('code');
 const storeKey = 'typeset.workspace';
-const textFile = path => /\.(?:tex|sty|cls|bib|bst|txt|md|cfg|def|ltx|csv|tsv)$/i.test(path);
+const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const filename = path => path.split('/').at(-1);
 const fileMark = path => path.endsWith('.tex') ? '<i class="tex-icon">T<span>ₑ</span>X</i>' : icon('file');
@@ -506,12 +506,22 @@ async function finishBuild(data, buildEpoch, path) {
   try {
     if (buildEpoch !== epoch) return;
     if (data.error) throw new Error(data.error);
-    const { result, pdf } = data;
+    const { result, pdf, loadErrors = [] } = data;
     const diagnostics = result.diagnostics ?? [];
     const warnings = diagnostics.filter(item => item.severity === 'warning').length || Number(result.status === 'warnings');
     const errors = diagnostics.filter(item => item.severity === 'error').length || Number(['failed', 'errors'].includes(result.status));
     const lines = diagnostics.map(item => [item.severity?.toUpperCase(), [item.file, item.line].filter(Boolean).join(':'), item.message].filter(Boolean).join('  '));
-    if (result.missingFiles?.length) lines.push('', 'Missing files: ' + result.missingFiles.join(', '));
+    const missingPackage = diagnostics.some(item => item.severity === 'error' &&
+      /\bFile [\x60'‘][^'’\r\n]+\.(?:sty|cls)['’] not found/i.test(item.message));
+    if (missingPackage) {
+      lines.push('', 'Add the missing package or class and its dependencies to the project folder or tex-assets/local, then recompile.');
+    }
+    if (!pdf?.byteLength) {
+      const missingAssets = result.missingFiles?.filter(name =>
+        /^(?:[^.\/]+\/)*[^.\/]+\.(?:bib|bst|tfm|vf|otf|ttf|pfb|enc|map)$/i.test(name));
+      if (missingAssets?.length) lines.push('', 'Missing assets: ' + missingAssets.join(', '));
+    }
+    lines.push(...loadErrors);
     if (result.message) lines.push(result.message);
     $('log-text').textContent = lines.join('\n').trim() || 'Compilation completed without diagnostics.';
     setCounts(errors, warnings);

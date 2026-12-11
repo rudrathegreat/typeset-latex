@@ -5,18 +5,44 @@ const loadEngine = async () => {
 };
 
 async function asset(name) {
-  const response = await fetch('/tex-assets/' + name);
+  const response = await fetch('/tex-assets/' + name, { cache: 'no-store' }).catch(error => {
+    throw new Error('Could not reach TeX asset ' + name, { cause: error });
+  });
   if (!response.ok) throw new Error('Could not load TeX asset ' + name + ' (' + response.status + ')');
   return response;
+}
+
+function installedLibraryCandidates(result, attempted) {
+  if (!['failed', 'errors'].includes(result.status)) return [];
+  const candidates = new Set();
+  const fonts = new Set();
+  for (const name of result.missingFiles) {
+    // XeTeX also reports failed auxiliary-file probes and bare font lookups.
+    if (/^[\w+-]+\.(?:sty|cls|clo|bst|def|fd|cfg|bbx|cbx|dbx|lbx|tex|ltx|dat|dic|ldf|map|enc|otf|ttf|ttc|tfm|ofm|vf|ovf|pfb|pfa|pro|tec|fontspec)$/i.test(name)) {
+      candidates.add(name);
+    } else if (/^[\w+-]+$/.test(name)) {
+      for (const extension of ['tfm', 'vf', 'otf', 'ttf']) fonts.add(name + '.' + extension);
+    }
+  }
+  return [...new Set([...candidates, ...fonts])].filter(name => !attempted.has(name)).slice(0, 64);
 }
 
 let runtime;
 
 const newTxAliases = { newtxtmath: 'newtxmath', newtxtstyle: 'newtxtext' };
-const newTxPack = { id: 'newtx' };
-const newTxStyles = new Set(
-  ['newtx', 'newtxtext', 'newtxmath', ...Object.keys(newTxAliases)].map(name => name + '.sty')
-);
+const extraPacks = [
+  {
+    id: 'newtx',
+    files: ['newtx', 'newtxtext', 'newtxmath', ...Object.keys(newTxAliases)].map(name => name + '.sty'),
+    fontMaps: ['newtx.map']
+  },
+  {
+    id: 'unicode-fonts',
+    files: ['unicode-math.sty', 'libertinus.sty', 'libertinus-otf.sty', 'newunicodechar.sty',
+      'fix-cm.sty', 'latinmodern-math.otf', 'LibertinusMath-Regular.otf', 'LibertinusMono-Regular.otf',
+      'LibertinusSans-Regular.otf', 'LibertinusSerif-Regular.otf']
+  }
+];
 
 function projectInputs(entry, files) {
   const inputs = new Map(files);
@@ -28,7 +54,7 @@ function projectInputs(entry, files) {
       if (!inputs.has(relative)) inputs.set(relative, contents);
     }
     const name = path.slice(path.lastIndexOf('/') + 1);
-    if (name === path || !/\.(?:sty|cls|clo|bst|bib|cfg|def|fd|bbx|cbx|dbx|lbx)$/i.test(name)) continue;
+    if (name === path || !/\.(?:sty|cls|clo|bst|bib|cfg|def|fd|bbx|cbx|dbx|lbx|ltx|ldf|enc|map|tfm|ofm|vf|ovf|otf|ttf|ttc|pfb|pfa|pro|tec|fontspec)$/i.test(name)) continue;
     supportFiles.set(name, supportFiles.has(name) ? null : contents);
   }
   for (const [name, contents] of supportFiles) {
@@ -62,6 +88,11 @@ async function initialize() {
   const api = await loadEngine();
   const [wasm, bundle, indexResponse] = await Promise.all([asset('wasm'), asset('bundle'), asset('packs/index.json')]);
   const index = api.parsePackIndex(await indexResponse.json());
+  const defaults = api.defaultPacks(index);
+  for (const pack of extraPacks) {
+    index.packs.push(pack);
+    for (const name of pack.files) index.provides[name] = pack.id;
+  }
   const bundles = new Map();
   async function loadPack(pack) {
     if (!bundles.has(pack.id)) {
@@ -74,7 +105,6 @@ async function initialize() {
     wasm.arrayBuffer(), bundle.arrayBuffer().then(bytes => api.unpackTarGz(new Uint8Array(bytes)))
   ]);
   enableMissingGraphicPlaceholders(base);
-  const defaults = api.defaultPacks(index);
   await Promise.all(defaults.map(loadPack));
   return { api, wasmBytes, base, defaults, index, loadPack };
 }
@@ -85,45 +115,109 @@ self.onmessage = async ({ data: { entry, files } }) => {
     const { api, wasmBytes, base, defaults, index, loadPack } = await runtime;
     const engine = await api.TexEngine.load(new Uint8Array(wasmBytes));
     const inputs = projectInputs(entry, files);
-    const installed = [...defaults];
+    const attemptedPacks = [...defaults];
+    const attemptedLocalFiles = new Set();
+    const attemptedLibraryFiles = new Set();
+    const fontMaps = new Map();
+    const loadErrors = [];
+    let localFiles;
+    const updateFontMap = () => {
+      if (!fontMaps.size || inputs.has('pdftex.map')) return;
+      const decoder = new TextDecoder();
+      // xdvipdfmx reads the combined map for Type 1 fonts.
+      engine.addFile('pdftex.map', [...fontMaps.values(), base.get('pdftex.map')].filter(Boolean)
+        .map(map => typeof map === 'string' ? map : decoder.decode(map)).join('\n'));
+    };
     engine.addFiles(base);
     for (const pack of defaults) engine.addFiles(await loadPack(pack));
     engine.addFiles(inputs);
     let result = engine.compile({ entry });
     while (result.missingFiles?.length) {
-      const { packs } = api.resolveMissing(index, result.missingFiles, installed);
-      if (!installed.includes(newTxPack) && result.missingFiles.some(file => newTxStyles.has(file))) {
-        packs.push(newTxPack);
+      const { packs } = api.resolveMissing(index, result.missingFiles, attemptedPacks);
+      if (packs.length) {
+        attemptedPacks.push(...packs);
+        const loaded = await Promise.allSettled(packs.map(loadPack));
+        for (const [i, outcome] of loaded.entries()) {
+          const pack = packs[i];
+          if (outcome.status === 'rejected') {
+            loadErrors.push(outcome.reason.message);
+            continue;
+          }
+          for (const [path, contents] of outcome.value) {
+            if (!inputs.has(path)) engine.addFile(path, contents);
+          }
+          for (const name of pack.fontMaps ?? []) {
+            fontMaps.set(name, inputs.get(name) ?? outcome.value.get(name));
+          }
+          if (pack.id === 'newtx') addNewTxAliases(engine, inputs);
+        }
+        if (loaded.some(outcome => outcome.status === 'fulfilled')) {
+          updateFontMap();
+          result = engine.compile({ entry });
+          continue;
+        }
       }
-      if (!packs.length) break;
-      const loaded = await Promise.allSettled(packs.map(loadPack));
-      if (loaded.every(pack => pack.status === 'rejected')) break;
-      for (const [i, pack] of loaded.entries()) {
-        if (pack.status === 'rejected') continue;
-        for (const [path, contents] of pack.value) {
-          if (!inputs.has(path)) engine.addFile(path, contents);
+      if (!localFiles) {
+        try {
+          const response = await asset('local/index.json');
+          localFiles = new Set(await response.json());
+        } catch (error) {
+          loadErrors.push(error.message);
+          localFiles = new Set();
         }
-        if (packs[i].id === newTxPack.id) {
-          addNewTxSupport(engine, base, pack.value, inputs);
+      }
+      const names = [...new Set(result.missingFiles)].filter(name =>
+        name !== 'pdftex.map' && localFiles.has(name) && !attemptedLocalFiles.has(name));
+      if (names.length) {
+        if (localFiles.has('pdftex.map') && !inputs.has('pdftex.map') && !attemptedLocalFiles.has('pdftex.map')) {
+          names.push('pdftex.map');
         }
-        installed.push(packs[i]);
+        for (const name of names) attemptedLocalFiles.add(name);
+        const loaded = await Promise.allSettled(names.map(async name => {
+          const response = await asset('local/' + encodeURIComponent(name));
+          const contents = new Uint8Array(await response.arrayBuffer());
+          if (name === 'pdftex.map') fontMaps.set(name, contents);
+          else engine.addFile(name, contents);
+        }));
+        for (const outcome of loaded) {
+          if (outcome.status === 'rejected') loadErrors.push(outcome.reason.message);
+        }
+        if (loaded.some(outcome => outcome.status === 'fulfilled')) {
+          updateFontMap();
+          result = engine.compile({ entry });
+          continue;
+        }
+      }
+      const candidates = installedLibraryCandidates(result, attemptedLibraryFiles);
+      if (!candidates.length) break;
+      const query = new URLSearchParams();
+      for (const name of candidates) {
+        attemptedLibraryFiles.add(name);
+        query.append('file', name);
+      }
+      try {
+        const response = await asset('library?' + query);
+        const { enabled, files: libraryFiles, failed } = await response.json();
+        if (!enabled) break;
+        if (failed.length) loadErrors.push('Could not read from the installed TeX library: ' + failed.join(', '));
+        if (!libraryFiles.length) continue;
+        for (const [name, contents] of libraryFiles) {
+          if (!inputs.has(name)) engine.addFile(name, Uint8Array.from(atob(contents), char => char.charCodeAt(0)));
+        }
+      } catch (error) {
+        loadErrors.push(error.message);
+        break;
       }
       result = engine.compile({ entry });
     }
     const pdf = result.status === 'failed' ? null : engine.pdf()?.slice();
-    self.postMessage({ result, pdf }, pdf ? [pdf.buffer] : []);
+    self.postMessage({ result, pdf, loadErrors }, pdf ? [pdf.buffer] : []);
   } catch (error) {
     self.postMessage({ error: error.message });
   }
 };
 
-function addNewTxSupport(engine, base, pack, inputs) {
-  if (!inputs.has('pdftex.map')) {
-    const decoder = new TextDecoder();
-    // xdvipdfmx reads pdftex.map for Type 1 fonts.
-    const maps = [pack.get('newtx.map'), base.get('pdftex.map')];
-    engine.addFile('pdftex.map', maps.map(map => decoder.decode(map)).join('\n'));
-  }
+function addNewTxAliases(engine, inputs) {
   for (const [alias, target] of Object.entries(newTxAliases)) {
     if (inputs.has(alias + '.sty')) continue;
     engine.addFile(alias + '.sty', '\\ProvidesPackage{' + alias + '}\n' +
