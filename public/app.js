@@ -2,6 +2,8 @@ import { icon, hydrateIcons } from './icons.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
+const highlight = $('highlight');
+const lineNumbers = $('line-numbers');
 const storeKey = 'typeset.workspace';
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -143,7 +145,7 @@ function renderOutline() {
 
 function renderSource() {
   const pattern = /(?<!\\)%.*|\\(?:begin|end)\{[^}]*\}|\\[a-zA-Z@]+\*?|\\[^\n]|\$[^$\n]*\$|[{}\[\]]/g;
-  $('highlight').innerHTML = code.value.split('\n').map(line => {
+  const lines = code.value.split('\n').map(line => {
     if (!active || !/\.(tex|cls|sty|ltx|def|cfg)$/i.test(active)) return escape(line);
     let result = '';
     let start = 0;
@@ -158,24 +160,30 @@ function renderSource() {
       start = match.index + token.length;
     }
     return result + escape(line.slice(start));
-  }).join('\n') + '\n';
-  $('line-numbers').innerHTML = Array.from({ length: code.value.split('\n').length }, (_, index) => '<span>' + (index + 1) + '</span>').join('');
+  });
+  highlight.innerHTML = lines.map(line => '<span class="source-line">' + (line || '<br>') + '</span>').join('');
+  lineNumbers.innerHTML = lines.map((_, index) => '<span>' + (index + 1) + '</span>').join('');
   renderOutline();
-  syncScroll();
+  syncLineNumbers();
   cursorPosition();
 }
 
+function syncLineNumbers() {
+  const heights = Array.from(highlight.children, line => line.offsetHeight);
+  heights.forEach((height, index) => { lineNumbers.children[index].style.height = height + 'px'; });
+  syncScroll();
+}
+
 function syncScroll() {
-  $('highlight').scrollTop = code.scrollTop;
-  $('highlight').scrollLeft = code.scrollLeft;
-  $('line-numbers').style.transform = 'translateY(' + -code.scrollTop + 'px)';
+  highlight.scrollTop = code.scrollTop;
+  lineNumbers.style.transform = 'translateY(' + -code.scrollTop + 'px)';
 }
 function cursorPosition() {
   const prefix = code.value.slice(0, code.selectionStart);
   const line = prefix.split('\n').length;
   $('position').textContent = 'Ln ' + line + ', Col ' + (prefix.length - prefix.lastIndexOf('\n'));
-  $('line-numbers').querySelector('.current')?.classList.remove('current');
-  $('line-numbers').children[line - 1]?.classList.add('current');
+  lineNumbers.querySelector('.current')?.classList.remove('current');
+  lineNumbers.children[line - 1]?.classList.add('current');
 }
 function openFile(path, focus = false) {
   if (!files.has(path)) return;
@@ -196,12 +204,17 @@ function refreshEditor() {
   renderSource();
 }
 
+function scrollToSource(top) {
+  code.scrollTop = highlight.scrollTop + top - highlight.getBoundingClientRect().top - code.clientHeight / 3;
+  syncScroll();
+}
+
 function gotoLine(index) {
   const lines = code.value.split('\n');
   const offset = lines.slice(0, index).reduce((total, line) => total + line.length + 1, 0);
   code.focus();
   code.setSelectionRange(offset, offset + (lines[index]?.length ?? 0));
-  code.scrollTop = Math.max(0, index * 22 - code.clientHeight / 3);
+  scrollToSource(highlight.children[index].getBoundingClientRect().top);
   cursorPosition();
 }
 function findNext() {
@@ -213,7 +226,21 @@ function findNext() {
   if (match < 0) return;
   code.focus();
   code.setSelectionRange(match, match + query.length);
-  code.scrollTop = Math.max(0, code.value.slice(0, match).split('\n').length * 22 - code.clientHeight / 3);
+  const prefix = code.value.slice(0, match);
+  const line = highlight.children[prefix.split('\n').length - 1];
+  let column = match - prefix.lastIndexOf('\n') - 1;
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (column < node.length) {
+      range.setStart(node, column);
+      range.setEnd(node, column + 1);
+      break;
+    }
+    column -= node.length;
+  }
+  scrollToSource(range.getBoundingClientRect().top);
   cursorPosition();
 }
 function showFind() {
@@ -1045,6 +1072,7 @@ code.addEventListener('input', () => {
   if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
 });
 code.addEventListener('scroll', syncScroll);
+new ResizeObserver(syncLineNumbers).observe(highlight);
 for (const area of document.querySelectorAll('.scroll-area')) {
   let idleTimer;
   area.addEventListener('scroll', () => {

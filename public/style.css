@@ -80,11 +80,12 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .editor { min-height: 0; flex: 1; display: grid; grid-template-columns: 51px minmax(0,1fr); font: 13px/22px "Cascadia Code",Consolas,monospace; position: relative; }
 .gutter { overflow: hidden; text-align: right; color: #6f7988; padding-right: 12px; user-select: none; }
 .gutter div { padding-top: 13px; }
-.gutter span { display: block; height: 22px; }
+.gutter span { display: block; }
 .gutter .current { color: #d0d9e3; }
 .source { min-width: 0; min-height: 0; position: relative; }
-.source pre,.source textarea { margin: 0; border: 0; position: absolute; inset: 0; width: 100%; height: 100%; padding: 13px 16px 25px 0; overflow: auto; white-space: pre; font: inherit; tab-size: 2; letter-spacing: 0; outline: none; text-align: left; }
-.source pre { pointer-events: none; color: #c5cdd8; }
+.source pre,.source textarea { margin: 0; border: 0; position: absolute; inset: 0; width: 100%; height: 100%; padding: 13px 16px 25px 0; overflow: hidden auto; scrollbar-gutter: stable; white-space: pre-wrap; overflow-wrap: break-word; font: inherit; tab-size: 2; letter-spacing: 0; outline: none; text-align: left; }
+.source pre { pointer-events: none; color: #c5cdd8; overflow-anchor: none; }
+.source-line { display: block; }
 .source textarea { color: transparent; caret-color: #f0fff5; background: transparent; resize: none; }
 .source textarea::selection { background: #6c9fc24f; color: transparent; }
 .tok-command { color: #c3a7ee; }
