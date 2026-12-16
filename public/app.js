@@ -10,6 +10,7 @@ const visualPane = document.querySelector('.visual-pane');
 const pdfPane = document.querySelector('.preview-pane');
 const visualDocument = $('visual-document');
 let visualImageUrls = new Map();
+let equationEditorEvents;
 let undoTarget = code;
 const storeKey = 'typeset.workspace';
 const activeKey = 'active-workspace';
@@ -255,6 +256,7 @@ function refreshEditor() {
 }
 
 function renderVisual() {
+  equationEditorEvents?.abort();
   const supported = !visualPane.hidden && active && /\.tex$/i.test(active) && !code.readOnly;
   const nextImageUrls = new Map();
   $('visual-file').textContent = supported ? filename(active) : '';
@@ -298,11 +300,19 @@ function editEquation(equation, range) {
   block.append(form);
   field.focus();
   field.setSelectionRange(0, 0);
-  function close() {
+  const events = new AbortController();
+  equationEditorEvents = events;
+  function close(restoreFocus = true) {
+    events.abort();
     form.remove();
-    equation.focus({ preventScroll: true });
+    if (restoreFocus) equation.focus({ preventScroll: true });
   }
-  form.querySelector('[type=button]').onclick = close;
+  document.addEventListener('click', event => {
+    if (form.contains(event.target)) return;
+    close(false);
+    if (equation.contains(event.target)) event.stopPropagation();
+  }, { capture: true, signal: events.signal });
+  form.querySelector('[type=button]').onclick = () => close();
   form.onsubmit = event => {
     event.preventDefault();
     const { start, end } = range;
