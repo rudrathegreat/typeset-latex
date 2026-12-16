@@ -9,6 +9,7 @@ const layout = $('workspace-layout');
 const visualPane = document.querySelector('.visual-pane');
 const pdfPane = document.querySelector('.preview-pane');
 const visualDocument = $('visual-document');
+let visualImageUrls = new Map();
 let undoTarget = code;
 const storeKey = 'typeset.workspace';
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
@@ -212,17 +213,32 @@ function refreshEditor() {
 }
 
 function renderVisual() {
-  if (visualPane.hidden) return;
-  const supported = active && /\.tex$/i.test(active) && !code.readOnly;
+  const supported = !visualPane.hidden && active && /\.tex$/i.test(active) && !code.readOnly;
+  const nextImageUrls = new Map();
   $('visual-file').textContent = supported ? filename(active) : '';
   $('visual-note').textContent = supported ? 'Click text or a table cell to type. Click an equation to edit its LaTeX.' : 'Open a .tex file to preview it.';
   visualDocument.replaceChildren(...(supported ? renderVisualDocument(code.value, {
+    files, path: active, entry: entry ?? '', loadPdf: loadPdfLibrary,
+    imageUrl(path, contents, type) {
+      const previous = nextImageUrls.get(path) ?? visualImageUrls.get(path);
+      if (previous?.contents === contents) {
+        nextImageUrls.set(path, previous);
+        return previous.url;
+      }
+      const url = URL.createObjectURL(new Blob([contents], { type }));
+      nextImageUrls.set(path, { contents, url });
+      return url;
+    },
     replaceText(start, end, latex) {
       code.setRangeText(latex, start, end, 'preserve');
       updateSource(false);
     },
     editEquation
   }) : []));
+  for (const [path, image] of visualImageUrls) {
+    if (nextImageUrls.get(path) !== image) URL.revokeObjectURL(image.url);
+  }
+  visualImageUrls = nextImageUrls;
 }
 
 function editEquation(equation, range) {
@@ -273,7 +289,7 @@ function editEquation(equation, range) {
 
 function setLayout(mode) {
   const leavingVisualOnly = pdfPane.hidden && mode !== 'visual';
-  const showingVisual = visualPane.hidden && mode !== 'pdf';
+  const changingVisual = visualPane.hidden !== (mode === 'pdf');
   layout.value = mode;
   localStorage.setItem('typeset.layout', mode);
   document.querySelector('.working').dataset.layout = mode;
@@ -283,7 +299,7 @@ function setLayout(mode) {
     clearTimeout(autoTimer);
     buildQueued = false;
   }
-  if (showingVisual) renderVisual();
+  if (changingVisual) renderVisual();
   if (leavingVisualOnly && entry && (auto || !pdfUrl)) compile();
 }
 
@@ -895,14 +911,19 @@ function resizePdf() {
   }
 }
 let pdfLibrary;
+async function loadPdfLibrary() {
+  pdfLibrary ??= import('/pdf-assets/pdf.mjs').catch(error => { pdfLibrary = undefined; throw error; });
+  const library = await pdfLibrary;
+  library.GlobalWorkerOptions.workerSrc = '/pdf-assets/pdf.worker.mjs';
+  return library;
+}
+
 async function showPdf(bytes, path, buildEpoch) {
   const newUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
   let newDoc;
   let newPages;
   try {
-    pdfLibrary ??= import('/pdf-assets/pdf.mjs').catch(error => { pdfLibrary = undefined; throw error; });
-    const library = await pdfLibrary;
-    library.GlobalWorkerOptions.workerSrc = '/pdf-assets/pdf.worker.mjs';
+    const library = await loadPdfLibrary();
     newDoc = await library.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
     newPages = await Promise.all(Array.from({ length: newDoc.numPages }, async (_, index) => {
       const sheet = await newDoc.getPage(index + 1);
@@ -1034,6 +1055,7 @@ function toggleSidebar() {
 function setMain() {
   if (!active || !/\.tex$/i.test(active)) return showStatus('Open a .tex file to set it as main', 'warning', 'warn');
   entry = active;
+  renderVisual();
   persist();
   showStatus('Main file set to ' + filename(entry));
 }

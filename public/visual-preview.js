@@ -7,6 +7,10 @@ const mathDelimiters = { '$': '$', '$$': '$$', '\\(': '\\)', '\\[': '\\]' };
 const mathEnvironments = /^(?:equation|align|alignat|gather|multline|displaymath)\*?$/;
 const blockTokens = /\\(?:part|chapter|section|subsection|subsubsection|paragraph|caption)\*?(?![a-zA-Z*])|\\(?:begin|end)\{[\w*@-]+\}|\\maketitle\b|\\\[|\$\$|%[^\n]*|\\(?:[()[\]$%\\])|\$(?!\$)|\n[ \t]*\n/g;
 const inlineTokens = /%[^\n]*(?:\n|$)|\\[([]|\$\$?|\\[a-zA-Z]+\*?|\\[^\n]|[{}~]|---|--|[ \t\n]+/g;
+const graphicTypes = new Map([
+  ['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
+  ['svg', 'image/svg+xml'], ['webp', 'image/webp'], ['gif', 'image/gif'], ['bmp', 'image/bmp'], ['avif', 'image/avif']
+]);
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -15,16 +19,134 @@ function element(tag, text) {
 }
 
 function argument(source, offset, opening = '{', closing = '}') {
-  while (/\s/.test(source[offset] ?? '')) offset++;
+  while (offset < source.length) {
+    if (/\s/.test(source[offset])) offset++;
+    else if (source[offset] === '%') {
+      offset = source.indexOf('\n', offset);
+      if (offset < 0) return null;
+    } else break;
+  }
   if (source[offset] !== opening) return null;
   const start = offset + 1;
   let depth = 1;
   for (let index = start; index < source.length; index++) {
     if (source[index] === '\\') index++;
-    else if (source[index] === opening) depth++;
+    else if (source[index] === '%') {
+      index = source.indexOf('\n', index);
+      if (index < 0) break;
+    } else if (source[index] === opening) depth++;
     else if (source[index] === closing && --depth === 0) return { start, end: index };
   }
   return null;
+}
+
+function graphicPaths(source) {
+  if (typeof source !== 'string') return [];
+  const tokens = /%[^\n]*|\\graphicspath(?![a-zA-Z])|\\./g;
+  let paths = [];
+  for (const match of source.matchAll(tokens)) {
+    if (match[0] !== '\\graphicspath') continue;
+    const outer = argument(source, match.index + match[0].length);
+    if (!outer) continue;
+    const list = source.slice(outer.start, outer.end);
+    paths = [];
+    for (let offset = 0, path; (path = argument(list, offset)); offset = path.end + 1) {
+      paths.push(list.slice(path.start, path.end).trim().replace(/\/?$/, '/'));
+    }
+  }
+  return paths;
+}
+
+function projectPath(path) {
+  if (/^(?:\/|[a-z][\w+.-]*:)/i.test(path)) return null;
+  const parts = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part !== '..') parts.push(part);
+    else if (parts.length) parts.pop();
+    else return null;
+  }
+  return parts.join('/');
+}
+
+function findGraphic(name, preview) {
+  const { files, graphicFolders, graphicSearchPaths } = preview;
+  if (!files || !name || /^(?:\/|[a-z][\w+.-]*:)/i.test(name)) return null;
+  const extensions = /\.[^./]+$/.test(name) ? [''] : [...graphicTypes.keys()].map(type => '.' + type);
+  for (const extension of extensions) {
+    for (const prefix of ['', ...graphicSearchPaths]) {
+      for (const folder of graphicFolders) {
+        const path = projectPath(folder + prefix + name + extension);
+        if (path && files.has(path)) return { path, contents: files.get(path) };
+      }
+    }
+  }
+  return null;
+}
+
+function graphicSize(value) {
+  const relative = /^([\d.]+)\s*\\(?:textwidth|linewidth|columnwidth)$/.exec(value);
+  if (relative && Number.isFinite(Number(relative[1]))) return Number(relative[1]) * 100 + '%';
+  if (/^\\(?:textwidth|linewidth|columnwidth)$/.test(value)) return '100%';
+  const length = /^((?:\d+\.?\d*|\.\d+))\s*(pt|bp|pc|in|cm|mm|em|ex)$/.exec(value);
+  if (length) return length[1] + (length[2] === 'bp' ? 'pt' : length[2]);
+  return '';
+}
+
+function graphicPlaceholder(message, name) {
+  const node = element('span', message + (name ? ' ' + name : ''));
+  node.className = 'visual-unavailable';
+  return node;
+}
+
+async function renderPdfGraphic(canvas, contents, page, preview, fallback) {
+  let pdf;
+  try {
+    const library = await preview.loadPdf();
+    if (!canvas.isConnected) return;
+    const data = typeof contents === 'string' ? new TextEncoder().encode(contents) : contents.slice();
+    pdf = library.getDocument({ data, isEvalSupported: false });
+    const pdfDocument = await pdf.promise;
+    if (!canvas.isConnected) return;
+    const sheet = await pdfDocument.getPage(page);
+    if (!canvas.isConnected) return;
+    const size = sheet.getViewport({ scale: 1 });
+    const viewport = sheet.getViewport({ scale: Math.min(2, 1200 / Math.max(size.width, size.height)) });
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    if (!canvas.style.width) canvas.style.width = Math.ceil(size.width) + 'px';
+    await sheet.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  } catch {
+    canvas.replaceWith(fallback());
+  } finally {
+    await pdf?.destroy().catch(() => {});
+  }
+}
+
+function graphic(name, options, preview) {
+  const asset = findGraphic(name, preview);
+  if (!asset) return graphicPlaceholder('Image not found:', name);
+  const type = graphicTypes.get(asset.path.split('.').at(-1).toLowerCase());
+  const fallback = () => graphicPlaceholder('Image unavailable:', name);
+  if (!type || (type === 'application/pdf' ? !preview.loadPdf : !preview.imageUrl)) return fallback();
+
+  const settings = new Map(options.split(',').map(option => option.split('=').map(part => part.trim())));
+  const pdf = type === 'application/pdf';
+  const node = element(pdf ? 'canvas' : 'img');
+  node.className = 'visual-graphic';
+  node.style.width = graphicSize(settings.get('width') ?? '');
+  node.style.height = graphicSize(settings.get('height') ?? '');
+  if (pdf) {
+    node.setAttribute('role', 'img');
+    node.setAttribute('aria-label', name);
+    const page = Number(settings.get('page'));
+    void renderPdfGraphic(node, asset.contents, Number.isInteger(page) && page > 0 ? page : 1, preview, fallback);
+  } else {
+    node.alt = name;
+    node.onerror = () => node.replaceWith(fallback());
+    node.src = preview.imageUrl(asset.path, asset.contents, type);
+  }
+  return node;
 }
 
 function closingMath(source, start, delimiter) {
@@ -195,6 +317,17 @@ function inline(source, base, preview, depth = 0) {
       }
     }
     const name = token.slice(1);
+    if (name === 'includegraphics' || name === 'includegraphics*') {
+      const options = argument(source, offset, '[', ']');
+      const file = argument(source, options ? options.end + 1 : offset);
+      if (file) {
+        flush();
+        const path = source.slice(file.start, file.end).trim().replace(/^"(.*)"$/, '$1').replace(/\\([%# _{}])/g, '$1');
+        result.append(graphic(path, options ? source.slice(options.start, options.end) : '', preview));
+        offset = tokens.lastIndex = file.end + 1;
+        continue;
+      }
+    }
     const tag = Object.hasOwn(formatting, name) && formatting[name];
     if (tag) {
       const arg = argument(source, offset);
@@ -239,7 +372,7 @@ function inline(source, base, preview, depth = 0) {
         }
       } else if (/^(?:ref|eqref|pageref|cite\w*)$/.test(name)) {
         result.append(element('span', '[reference]'));
-      } else if (arg && !/^(?:label|index|documentclass|usepackage|setlength|vspace|hspace|color|input|include|bibliography|bibliographystyle)$/.test(name)) {
+      } else if (arg && !/^(?:label|index|documentclass|usepackage|setlength|vspace|hspace|color|input|include|bibliography|bibliographystyle|graphicspath)$/.test(name)) {
         result.append(inline(source.slice(arg.start, arg.end), base + arg.start, preview, depth + 1));
       }
     } else appendText(token, match.index, offset);
@@ -365,7 +498,7 @@ function tabular(source, start, end, base, name, preview) {
   return container;
 }
 
-function renderBlocks(source, start, end, base, preview, depth = 0, preamble) {
+function renderBlocks(source, start, end, base, preview, depth = 0, preamble, inFigure = false) {
   const blocks = [];
   if (depth >= 12) return [unavailable()];
   const body = source.slice(0, end);
@@ -378,7 +511,7 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble) {
     if (from === trimmedEnd) return;
     const node = element('p');
     node.append(inline(source.slice(from, trimmedEnd), base + from, preview));
-    if (node.textContent.trim() || node.querySelector('br, .visual-math')) blocks.push(node);
+    if (node.textContent.trim() || node.querySelector('br, .visual-math, .visual-graphic')) blocks.push(node);
   }
 
   for (let match; (match = tokens.exec(body));) {
@@ -418,10 +551,16 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble) {
       if (equation !== null) node = math(equation, true, { start: base + contentStart, end: base + close }, preview);
       else if (name === 'itemize' || name === 'enumerate') node = list(contents, base + contentStart, name === 'enumerate', depth, preview);
       else if (/^(?:tabular\*?|tabularx|longtable)$/.test(name)) node = tabular(body, contentStart, close, base, name, preview);
-      else if (/^table\*?$/.test(name)) {
+      else if (/^(?:table|figure)\*?$/.test(name)) {
         node = element('figure');
+        const hasGraphics = name.startsWith('figure');
+        if (hasGraphics) node.className = 'visual-figure';
         const placement = argument(body, contentStart, '[', ']');
-        node.append(...renderBlocks(body, placement ? placement.end + 1 : contentStart, close, base, preview, depth + 1));
+        node.append(...renderBlocks(body, placement ? placement.end + 1 : contentStart, close, base, preview, depth + 1, undefined, hasGraphics));
+      } else if (name === 'center') {
+        node = element('div');
+        node.className = 'visual-center';
+        node.append(...renderBlocks(body, contentStart, close, base, preview, depth + 1, undefined, inFigure));
       } else if (name === 'abstract' || name === 'quote' || name === 'quotation') {
         node = element('blockquote');
         if (name === 'abstract') node.append(element('strong', 'Abstract'));
@@ -455,6 +594,7 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble) {
       const arg = argument(body, optional ? optional.end + 1 : to);
       if (!arg) continue;
       node = element(tag);
+      if (inFigure && token === '\\caption') node.append(element('strong', 'Figure ' + ++preview.figureCount + '. '));
       node.append(inline(body.slice(arg.start, arg.end), base + arg.start, preview));
       to = arg.end + 1;
     }
@@ -467,7 +607,13 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble) {
 }
 
 export function renderVisualDocument(source, callbacks) {
-  const preview = { ...callbacks, source, ranges: [] };
+  const { path = '', entry = '', files } = callbacks;
+  const folders = ['', ...[entry, path].map(file => file.slice(0, file.lastIndexOf('/') + 1))];
+  const searchPaths = graphicPaths(source);
+  const preview = {
+    ...callbacks, source, ranges: [], figureCount: 0, graphicFolders: [...new Set(folders)],
+    graphicSearchPaths: searchPaths.length || path === entry ? searchPaths : graphicPaths(files?.get(entry) ?? '')
+  };
   const documentStart = /%[^\n]*|\\begin\{document\}|\\./g;
   let startTag;
   for (const match of source.matchAll(documentStart)) {
