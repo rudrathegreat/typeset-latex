@@ -13,6 +13,11 @@
   <div class="brand"><span class="brand-mark">T<span>.</span></span>Typeset</div>
   <nav id="menus" aria-label="Application menu" hidden></nav>
   <div id="project-title" class="project-title" hidden><i data-icon="folder"></i><span id="project-name"></span></div>
+  <select id="workspace-layout" class="workspace-layout" aria-label="Workspace layout">
+    <option value="pdf">Source + PDF</option>
+    <option value="visual">Source + Visual</option>
+    <option value="three">All three views</option>
+  </select>
   <button id="open-folder" class="border-button" hidden><i data-icon="folder-open"></i> Open Folder</button>
 </header>
 <main id="home" class="home">
@@ -61,6 +66,16 @@
       <section class="logs" id="logs" hidden><div><span>COMPILER OUTPUT</span><button id="close-logs" aria-label="Close compiler output"><i data-icon="x"></i></button></div><pre id="log-text" class="scroll-area"></pre></section>
     </section>
     <div id="splitter" role="separator" aria-label="Resize source and preview" aria-orientation="vertical" tabindex="0"></div>
+    <section class="visual-pane" aria-labelledby="visual-label" hidden>
+      <div class="preview-head">
+        <div class="preview-label" id="visual-label"><i data-icon="file"></i> Visual Preview</div>
+        <span id="visual-file"></span>
+      </div>
+      <div class="visual-scroll scroll-area">
+        <p class="visual-note" id="visual-note">Select a block to edit it.</p>
+        <article id="visual-document"></article>
+      </div>
+    </section>
     <section class="preview-pane" aria-label="PDF preview">
       <div class="preview-head"><div class="preview-label"><i data-icon="pdf"></i> PDF Preview</div><div class="compile-actions"><button id="show-logs" title="Compiler output" aria-label="Compiler output"><i data-icon="list"></i></button><button id="compile"><i data-icon="play"></i><span>Recompile</span></button></div></div>
       <div class="preview-tools">

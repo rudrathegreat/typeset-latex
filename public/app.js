@@ -1,9 +1,14 @@
 import { icon, hydrateIcons } from './icons.js';
+import { renderVisualBlocks } from './visual-preview.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
 const highlight = $('highlight');
 const lineNumbers = $('line-numbers');
+const layout = $('workspace-layout');
+const visualPane = document.querySelector('.visual-pane');
+const pdfPane = document.querySelector('.preview-pane');
+const visualDocument = $('visual-document');
 const storeKey = 'typeset.workspace';
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -202,6 +207,107 @@ function refreshEditor() {
   renderTree();
   renderTabs();
   renderSource();
+  renderVisual();
+}
+
+function renderVisual(focusBlock = null) {
+  if (visualPane.hidden) return;
+  const supported = active && /\.tex$/i.test(active) && !code.readOnly;
+  $('visual-file').textContent = supported ? filename(active) : '';
+  $('visual-note').textContent = supported ? 'Select a block to edit its LaTeX.' : 'Open a .tex file to preview it.';
+  visualDocument.replaceChildren();
+  if (!supported) return;
+  const source = code.value;
+  const blocks = renderVisualBlocks(source);
+  if (!blocks.length) {
+    const node = document.createElement('p');
+    node.className = 'visual-empty';
+    node.textContent = 'No document content yet. Edit LaTeX';
+    blocks.push({ start: 0, end: source.length, node });
+  }
+  const elements = blocks.map(({ node, start, end }, index) => {
+    const block = document.createElement('div');
+    block.className = 'visual-block';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'visual-edit';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', 'Edit LaTeX for block ' + (index + 1));
+    const editBlock = () => openVisualEditor(block, source, start, end, index);
+    edit.onclick = editBlock;
+    block.onclick = event => {
+      if (event.target.closest('button, form') || !window.getSelection().isCollapsed) return;
+      editBlock();
+    };
+    block.append(node, edit);
+    return block;
+  });
+  visualDocument.append(...elements);
+  if (focusBlock !== null) {
+    elements[Math.min(focusBlock, elements.length - 1)]?.querySelector('button').focus({ preventScroll: true });
+  }
+}
+
+function openVisualEditor(block, source, start, end, index) {
+  if (visualDocument.querySelector('form')) return;
+  const form = document.createElement('form');
+  form.className = 'visual-editor';
+  form.innerHTML = '<label>LaTeX<textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>' +
+    '<div class="visual-editor-actions"><button type="button">Cancel</button><button type="submit" class="outline-button">Apply</button></div>';
+  const field = form.querySelector('textarea');
+  field.value = source.slice(start, end);
+  field.rows = Math.min(12, Math.max(2, field.value.split('\n').length + 1));
+  const contents = [...block.children];
+  for (const child of contents) child.hidden = true;
+  block.append(form);
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(0, 0);
+  function close() {
+    form.remove();
+    for (const child of contents) child.hidden = false;
+    block.querySelector('button').focus({ preventScroll: true });
+  }
+  form.querySelector('[type=button]').onclick = close;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (field.value === source.slice(start, end)) return close();
+    if (source !== code.value) return renderVisual(index);
+    code.focus({ preventScroll: true });
+    code.setSelectionRange(start, end);
+    const changed = field.value ? document.execCommand('insertText', false, field.value) : document.execCommand('delete');
+    if (!changed) {
+      code.setRangeText(field.value, start, end, 'end');
+      updateSource();
+    }
+    visualDocument.querySelectorAll('.visual-edit')[index]?.focus({ preventScroll: true });
+  };
+  form.onkeydown = event => {
+    const shortcut = event.ctrlKey || event.metaKey;
+    const save = shortcut && event.key.toLowerCase() === 's';
+    if (event.key === 'Escape' || (shortcut && event.key === 'Enter') || save) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') close();
+      else form.requestSubmit();
+      if (save) saveFile();
+    }
+  };
+}
+
+function setLayout(mode) {
+  const leavingVisualOnly = pdfPane.hidden && mode !== 'visual';
+  const showingVisual = visualPane.hidden && mode !== 'pdf';
+  layout.value = mode;
+  localStorage.setItem('typeset.layout', mode);
+  document.querySelector('.working').dataset.layout = mode;
+  visualPane.hidden = mode === 'pdf';
+  pdfPane.hidden = mode === 'visual';
+  if (pdfPane.hidden) {
+    clearTimeout(autoTimer);
+    buildQueued = false;
+  }
+  if (showingVisual) renderVisual();
+  if (leavingVisualOnly && entry && (auto || !pdfUrl)) compile();
 }
 
 function scrollToSource(top) {
@@ -298,7 +404,8 @@ function importProject(name, source, subfolders, handle = null, previous = null)
   resetBuild();
   refreshEditor();
   persist();
-  if (entry) compile();
+  if (entry && !pdfPane.hidden) compile();
+  else if (entry) showStatus('Ready');
   else showStatus('Create or open a TeX file', 'file');
 }
 
@@ -581,7 +688,7 @@ function afterFileChange(previousEntry, message) {
   refreshEditor();
   persist();
   showStatus(message);
-  if (auto && entry) autoTimer = setTimeout(compile, 1000);
+  if (auto && entry && !pdfPane.hidden) autoTimer = setTimeout(compile, 1000);
 }
 
 function newItem(kind, parent = '') {
@@ -779,6 +886,7 @@ function renderPage(view) {
 }
 
 function resizePdf() {
+  if (pdfPane.hidden) return;
   const available = paperWidth();
   const width = fitWidth ? available : Math.min(650, available) * zoom;
   $('paper').style.width = (nativeMode ? available : width) + 'px';
@@ -961,7 +1069,7 @@ const menus = {
     ['Save File', saveFile, 'Ctrl+S', () => !active]
   ],
   Edit: [['Undo', () => { code.focus(); document.execCommand('undo'); }], ['Redo', () => { code.focus(); document.execCommand('redo'); }], ['Find…', showFind, 'Ctrl+F']],
-  View: [['Toggle Explorer', toggleSidebar], ['Compiler Output', () => toggleLogs()], ['Fit PDF to Width', () => $('fit').click()], ['Settings…', settings]],
+  View: [['Source + PDF', () => setLayout('pdf')], ['Source + Visual', () => setLayout('visual')], ['All three views', () => setLayout('three')], ['Toggle Explorer', toggleSidebar], ['Compiler Output', () => toggleLogs()], ['Fit PDF to Width', () => $('fit').click(), null, () => pdfPane.hidden], ['Settings…', settings]],
   LaTeX: [['Recompile', compile, 'Ctrl+Enter'], ['Set Active File as Main', setMain], ['Download PDF', () => { if (pdfUrl) $('download').click(); }]]
 };
 let rowMenu;
@@ -1062,15 +1170,17 @@ document.addEventListener('click', event => {
   if (line != null) gotoLine(Number(line));
 });
 
-code.addEventListener('input', () => {
+function updateSource() {
   if (!active || code.readOnly) return;
   files.set(active, code.value);
   if (directory) drafts.set(active, code.value);
   else copyChanged = true;
   renderSource();
+  renderVisual();
   persist();
-  if (auto) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
-});
+  if (auto && !pdfPane.hidden) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
+}
+code.addEventListener('input', updateSource);
 code.addEventListener('scroll', syncScroll);
 new ResizeObserver(syncLineNumbers).observe(highlight);
 for (const area of document.querySelectorAll('.scroll-area')) {
@@ -1144,7 +1254,8 @@ $('fit').onclick = () => { fitWidth = !fitWidth; resizePdf(); };
 new ResizeObserver(resizePdf).observe($('preview-scroll'));
 const splitter = $('splitter');
 function resizeSplit(percent) {
-  document.documentElement.style.setProperty('--split', Math.max(26, Math.min(74, percent)) + '%');
+  const three = layout.value === 'three';
+  document.documentElement.style.setProperty(three ? '--three-split' : '--split', Math.max(three ? 22 : 26, Math.min(three ? 46 : 74, percent)) + '%');
 }
 splitter.onpointerdown = event => splitter.setPointerCapture(event.pointerId);
 splitter.onpointermove = event => {
@@ -1161,4 +1272,7 @@ splitter.onkeydown = event => {
 
 hydrateIcons();
 setHomeStatus('');
+const savedLayout = localStorage.getItem('typeset.layout');
+setLayout(['visual', 'three'].includes(savedLayout) ? savedLayout : 'pdf');
+layout.onchange = () => setLayout(layout.value);
 if (matchMedia('(max-width: 740px)').matches) toggleSidebar();

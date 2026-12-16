@@ -6,7 +6,7 @@ import { libraryFiles } from './tex-library.mjs';
 
 const engineVersion = '0.1.7';
 const pdfVersion = '4.10.38';
-const publicFiles = new Set(['index.html', 'style.css', 'app.js', 'sample.js', 'icons.js', 'tex-worker.js', 'Inter-Regular.woff2', 'Inter-OFL.txt']);
+const publicFiles = new Set(['index.html', 'style.css', 'app.js', 'visual-preview.js', 'sample.js', 'icons.js', 'tex-worker.js', 'Inter-Regular.woff2', 'Inter-OFL.txt']);
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.wasm': 'application/wasm', '.json': 'application/json', '.gz': 'application/gzip',
   '.woff2': 'font/woff2', '.txt': 'text/plain' };
@@ -86,6 +86,8 @@ const server = createServer(async (request, response) => {
         response.writeHead(302, { Location: 'https://unpkg.com/glyphtex-engine@' + engineVersion + '/' + asset }).end();
         return;
       }
+    } else if (/^math-assets\/(?:katex\.(?:mjs|css)|fonts\/KaTeX_[\w-]+\.(?:woff2|woff|ttf))$/.test(path)) {
+      url = new URL('./node_modules/katex/dist/' + path.slice('math-assets/'.length), import.meta.url);
     } else if (/^pdf-assets\/pdf(?:\.worker)?\.mjs$/.test(path)) {
       const asset = path.slice('pdf-assets/'.length);
       url = new URL('./node_modules/pdfjs-dist/build/' + asset, import.meta.url);

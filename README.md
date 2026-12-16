@@ -17,6 +17,8 @@ Use the Explorer toolbar to create files and folders. Enter a nested path to cre
 
 Press **Ctrl+Enter** to compile, or enable automatic compilation in **View → Settings**. Use **Ctrl+S** to save the active file. With write access, Explorer changes apply directly to disk and editor drafts are restored when you reopen the same folder. In browsers that use a file-picker import, Explorer edits apply to the imported copy for the current session and **Save File** downloads the active file.
 
+Choose **Source + Visual** in the workspace layout selector to preview the active `.tex` file without compiling. Choose **All three views** to see the source, visual preview, and PDF together. The visual preview renders common LaTeX headings, formatting, lists, and equations. Select a block to edit its LaTeX in place, then choose **Apply** or press **Ctrl+Enter** inside the block editor to update the source draft. Use the regular **Save File** command to save those changes.
+
 ## LaTeX packages
 
 Use `\usepackage` in the document preamble. The browser compiler loads the bundled New TX fonts on demand for `newtxtext`, `newtxmath`, and `newtx`. It also accepts `newtxtstyle` and `newtxtmath` as aliases when the project supplies no package with the requested name. [CTAN New TX distribution](https://ctan.org/pkg/newtx)
