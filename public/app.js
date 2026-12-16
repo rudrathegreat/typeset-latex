@@ -1,5 +1,5 @@
 import { icon, hydrateIcons } from './icons.js';
-import { renderVisualBlocks } from './visual-preview.js';
+import { renderVisualDocument } from './visual-preview.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
@@ -9,6 +9,7 @@ const layout = $('workspace-layout');
 const visualPane = document.querySelector('.visual-pane');
 const pdfPane = document.querySelector('.preview-pane');
 const visualDocument = $('visual-document');
+let undoTarget = code;
 const storeKey = 'typeset.workspace';
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -210,76 +211,52 @@ function refreshEditor() {
   renderVisual();
 }
 
-function renderVisual(focusBlock = null) {
+function renderVisual() {
   if (visualPane.hidden) return;
   const supported = active && /\.tex$/i.test(active) && !code.readOnly;
   $('visual-file').textContent = supported ? filename(active) : '';
-  $('visual-note').textContent = supported ? 'Select a block to edit its LaTeX.' : 'Open a .tex file to preview it.';
-  visualDocument.replaceChildren();
-  if (!supported) return;
-  const source = code.value;
-  const blocks = renderVisualBlocks(source);
-  if (!blocks.length) {
-    const node = document.createElement('p');
-    node.className = 'visual-empty';
-    node.textContent = 'No document content yet. Edit LaTeX';
-    blocks.push({ start: 0, end: source.length, node });
-  }
-  const elements = blocks.map(({ node, start, end }, index) => {
-    const block = document.createElement('div');
-    block.className = 'visual-block';
-    const edit = document.createElement('button');
-    edit.type = 'button';
-    edit.className = 'visual-edit';
-    edit.textContent = 'Edit';
-    edit.setAttribute('aria-label', 'Edit LaTeX for block ' + (index + 1));
-    const editBlock = () => openVisualEditor(block, source, start, end, index);
-    edit.onclick = editBlock;
-    block.onclick = event => {
-      if (event.target.closest('button, form') || !window.getSelection().isCollapsed) return;
-      editBlock();
-    };
-    block.append(node, edit);
-    return block;
-  });
-  visualDocument.append(...elements);
-  if (focusBlock !== null) {
-    elements[Math.min(focusBlock, elements.length - 1)]?.querySelector('button').focus({ preventScroll: true });
-  }
+  $('visual-note').textContent = supported ? 'Click text or a table cell to type. Click an equation to edit its LaTeX.' : 'Open a .tex file to preview it.';
+  visualDocument.replaceChildren(...(supported ? renderVisualDocument(code.value, {
+    replaceText(start, end, latex) {
+      code.setRangeText(latex, start, end, 'preserve');
+      updateSource(false);
+    },
+    editEquation
+  }) : []));
 }
 
-function openVisualEditor(block, source, start, end, index) {
-  if (visualDocument.querySelector('form')) return;
+function editEquation(equation, range) {
+  const existing = visualDocument.querySelector('form');
+  if (existing) return existing.querySelector('textarea').focus();
+  const block = equation.closest('.visual-block');
+  const index = [...visualDocument.querySelectorAll('.visual-math')].indexOf(equation);
   const form = document.createElement('form');
   form.className = 'visual-editor';
-  form.innerHTML = '<label>LaTeX<textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>' +
+  form.innerHTML = '<label>Equation LaTeX<textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>' +
     '<div class="visual-editor-actions"><button type="button">Cancel</button><button type="submit" class="outline-button">Apply</button></div>';
   const field = form.querySelector('textarea');
-  field.value = source.slice(start, end);
+  field.value = code.value.slice(range.start, range.end);
   field.rows = Math.min(12, Math.max(2, field.value.split('\n').length + 1));
-  const contents = [...block.children];
-  for (const child of contents) child.hidden = true;
   block.append(form);
-  field.focus({ preventScroll: true });
+  field.focus();
   field.setSelectionRange(0, 0);
   function close() {
     form.remove();
-    for (const child of contents) child.hidden = false;
-    block.querySelector('button').focus({ preventScroll: true });
+    equation.focus({ preventScroll: true });
   }
   form.querySelector('[type=button]').onclick = close;
   form.onsubmit = event => {
     event.preventDefault();
-    if (field.value === source.slice(start, end)) return close();
-    if (source !== code.value) return renderVisual(index);
+    const { start, end } = range;
+    if (field.value === code.value.slice(start, end)) return close();
     code.focus({ preventScroll: true });
     code.setSelectionRange(start, end);
     const changed = field.value ? document.execCommand('insertText', false, field.value) : document.execCommand('delete');
     if (!changed) {
       code.setRangeText(field.value, start, end, 'end');
-      updateSource();
+      updateSource(true);
     }
-    visualDocument.querySelectorAll('.visual-edit')[index]?.focus({ preventScroll: true });
+    visualDocument.querySelectorAll('.visual-math')[index]?.focus({ preventScroll: true });
   };
   form.onkeydown = event => {
     const shortcut = event.ctrlKey || event.metaKey;
@@ -1060,6 +1037,11 @@ function setMain() {
   persist();
   showStatus('Main file set to ' + filename(entry));
 }
+function editHistory(command) {
+  const target = !visualPane.hidden && undoTarget.isConnected ? undoTarget : code;
+  target.focus();
+  document.execCommand(command);
+}
 const menus = {
   File: [
     ['Open Folder?', openFolder], ['Close Folder', closeFolder],
@@ -1068,7 +1050,7 @@ const menus = {
     ['Delete Active File?', () => deleteItem(active, 'file'), null, () => !active],
     ['Save File', saveFile, 'Ctrl+S', () => !active]
   ],
-  Edit: [['Undo', () => { code.focus(); document.execCommand('undo'); }], ['Redo', () => { code.focus(); document.execCommand('redo'); }], ['Find…', showFind, 'Ctrl+F']],
+  Edit: [['Undo', () => editHistory('undo')], ['Redo', () => editHistory('redo')], ['Find…', showFind, 'Ctrl+F']],
   View: [['Source + PDF', () => setLayout('pdf')], ['Source + Visual', () => setLayout('visual')], ['All three views', () => setLayout('three')], ['Toggle Explorer', toggleSidebar], ['Compiler Output', () => toggleLogs()], ['Fit PDF to Width', () => $('fit').click(), null, () => pdfPane.hidden], ['Settings…', settings]],
   LaTeX: [['Recompile', compile, 'Ctrl+Enter'], ['Set Active File as Main', setMain], ['Download PDF', () => { if (pdfUrl) $('download').click(); }]]
 };
@@ -1170,17 +1152,21 @@ document.addEventListener('click', event => {
   if (line != null) gotoLine(Number(line));
 });
 
-function updateSource() {
+function updateSource(refreshPreview) {
   if (!active || code.readOnly) return;
   files.set(active, code.value);
   if (directory) drafts.set(active, code.value);
   else copyChanged = true;
   renderSource();
-  renderVisual();
+  if (refreshPreview) renderVisual();
   persist();
   if (auto && !pdfPane.hidden) { clearTimeout(autoTimer); autoTimer = setTimeout(compile, 1000); }
 }
-code.addEventListener('input', updateSource);
+code.addEventListener('input', () => updateSource(true));
+code.addEventListener('focus', () => { undoTarget = code; });
+visualDocument.addEventListener('focusin', event => {
+  if (event.target.isContentEditable || event.target.matches('textarea')) undoTarget = event.target;
+});
 code.addEventListener('scroll', syncScroll);
 new ResizeObserver(syncLineNumbers).observe(highlight);
 for (const area of document.querySelectorAll('.scroll-area')) {

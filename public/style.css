@@ -132,8 +132,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .visual-scroll { flex: 1; min-height: 0; overflow: auto; background: #171717; padding: 16px clamp(10px, 2vw, 28px) 28px; }
 .visual-note { margin: 0 auto 14px; max-width: 680px; color: #b2b2b2; font-size: 11px; }
 #visual-document { max-width: 680px; margin: auto; font-size: 14px; line-height: 1.65; color: #e0e0e0; }
-.visual-block { position: relative; padding: 3px 8px; border: 1px solid transparent; border-radius: 5px; overflow-wrap: anywhere; }
-.visual-block:is(:hover,:focus-within) { border-color: var(--line); background: #1b1b1b; }
+.visual-block { padding: 3px 8px; overflow-wrap: anywhere; }
 .visual-block > :first-child { margin: 4px 0; }
 .visual-block h1,.visual-block h2,.visual-block h3,.visual-block h4,.visual-block h5,.visual-block h6 { color: #fff; line-height: 1.25; font-weight: 600; }
 .visual-block h1 { font-size: 1.65em; }
@@ -143,14 +142,26 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .visual-block blockquote { border-left: 2px solid #696969; padding-left: 12px; }
 .visual-block blockquote p { margin: 3px 0; }
 .visual-block :is(ol,ul) { padding-left: 24px; }
-.visual-block pre { white-space: pre-wrap; }
-.visual-block pre,.visual-block code { font-family: "Cascadia Code",Consolas,monospace; font-size: .9em; color: #c3a7ee; }
+.visual-block li > p { margin: 0; }
+.visual-block code { font-family: "Cascadia Code",Consolas,monospace; font-size: .9em; color: #c3a7ee; }
+.visual-text { cursor: text; white-space: pre-wrap; }
+.visual-text:focus { outline: none; background: #ffffff0b; box-shadow: 0 1px #777; }
+.visual-text:empty { display: inline-block; min-width: 2ch; min-height: 1em; vertical-align: text-bottom; }
+.visual-text:empty:not(:focus) { box-shadow: 0 1px #555; }
+.visual-math { cursor: pointer; border-radius: 3px; }
+.visual-math:not(.display-math) { display: inline-block; min-width: 1ch; }
+.visual-math:is(:hover,:focus-visible) { background: #ffffff12; outline: 1px solid #777; }
 .visual-block .display-math { overflow: auto; }
 .visual-block .katex svg { fill: currentColor; stroke: none; }
-.visual-edit { position: absolute; top: 1px; right: 1px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; background: var(--bg); font-size: 11px; opacity: 0; }
-.visual-block:is(:hover,:focus-within) > .visual-edit { opacity: 1; }
-@media (hover: none) { .visual-edit { opacity: 1; } }
-.visual-empty { color: #b2b2b2; }
+.visual-unavailable { color: #b2b2b2; font-size: 12px; }
+.visual-table { overflow-x: auto; margin: 8px 0; }
+.visual-table table { width: 100%; border-collapse: collapse; }
+.visual-table td { border: 1px solid #484848; padding: 5px 8px; min-width: 46px; cursor: text; }
+.visual-table td:has(> .visual-text:only-child) { padding: 0; }
+.visual-table td > .visual-text:only-child { display: block; min-height: 1.65em; padding: 5px 8px; }
+.visual-table td:focus-within { background: #ffffff0b; }
+.visual-block figcaption { font-size: 13px; }
+.visual-editor { border: 1px solid var(--line); border-radius: 4px; margin-top: 6px; padding: 8px; }
 .visual-editor label { display: block; font-size: 11px; }
 .visual-editor textarea { display: block; width: 100%; min-height: 44px; margin: 4px 0; border: 1px solid #565656; border-radius: 3px; padding: 6px; resize: vertical; background: var(--bg); color: var(--text); font: 12px/1.5 "Cascadia Code",Consolas,monospace; }
 .visual-editor-actions { display: flex; justify-content: flex-end; gap: 4px; }
