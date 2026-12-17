@@ -193,10 +193,10 @@ function renderOutline() {
   $('outline-tree').innerHTML = headings.map(({ line, level, title, number }) => '<button class="outline-row" data-line="' + line + '" style="padding-left:' + (15 + (level - base) * 12) + 'px">' + icon('hash') + '<span>' + escape([number, title].filter(Boolean).join('  ')) + '</span></button>').join('') || '<p class="sidebar-note">No sections in this file.</p>';
 }
 
-function renderSource() {
+function highlightSource(layer, value, latex = true) {
   const pattern = /(?<!\\)%.*|\\(?:begin|end)\{[^}]*\}|\\[a-zA-Z@]+\*?|\\[^\n]|\$[^$\n]*\$|[{}\[\]]/g;
-  const lines = code.value.split('\n').map(line => {
-    if (!active || !/\.(tex|cls|sty|ltx|def|cfg)$/i.test(active)) return escape(line);
+  const lines = value.split('\n').map(line => {
+    if (!latex) return escape(line);
     let result = '';
     let start = 0;
     for (const match of line.matchAll(pattern)) {
@@ -211,8 +211,13 @@ function renderSource() {
     }
     return result + escape(line.slice(start));
   });
-  highlight.innerHTML = lines.map(line => '<span class="source-line">' + (line || '<br>') + '</span>').join('');
-  lineNumbers.innerHTML = lines.map((_, index) => '<span>' + (index + 1) + '</span>').join('');
+  layer.innerHTML = lines.map(line => '<span class="source-line">' + (line || '<br>') + '</span>').join('');
+  return lines.length;
+}
+
+function renderSource() {
+  const count = highlightSource(highlight, code.value, /\.(tex|cls|sty|ltx|def|cfg)$/i.test(active));
+  lineNumbers.innerHTML = Array.from({ length: count }, (_, index) => '<span>' + (index + 1) + '</span>').join('');
   renderOutline();
   syncLineNumbers();
   cursorPosition();
@@ -292,12 +297,34 @@ function editEquation(equation, range) {
   const index = [...visualDocument.querySelectorAll('.visual-math')].indexOf(equation);
   const form = document.createElement('form');
   form.className = 'visual-editor';
-  form.innerHTML = '<label>Equation LaTeX<textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>' +
+  form.innerHTML = '<div class="source"><pre aria-hidden="true"></pre>' +
+    '<textarea class="scroll-area" aria-label="Equation LaTeX" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>' +
     '<div class="visual-editor-actions"><button type="button">Cancel</button><button type="submit" class="outline-button">Apply</button></div>';
   const field = form.querySelector('textarea');
+  const layer = form.querySelector('pre');
   field.value = code.value.slice(range.start, range.end);
-  field.rows = Math.min(12, Math.max(2, field.value.split('\n').length + 1));
+  // The editable range excludes the delimiters used by the source highlighter.
+  const inlineDollar = !equation.classList.contains('display-math') && code.value[range.start - 1] === '$';
+  function syncEquationScroll() {
+    layer.scrollTop = field.scrollTop;
+    layer.scrollLeft = field.scrollLeft;
+  }
+  function renderEquationSource() {
+    if (inlineDollar && !/[\n$]/.test(field.value)) {
+      const token = document.createElement('span');
+      token.className = 'tok-math';
+      token.textContent = field.value;
+      layer.replaceChildren(token);
+      field.rows = 1;
+    } else {
+      field.rows = Math.min(12, highlightSource(layer, field.value));
+    }
+    syncEquationScroll();
+  }
+  field.oninput = renderEquationSource;
+  field.onscroll = syncEquationScroll;
   block.append(form);
+  renderEquationSource();
   field.focus();
   field.setSelectionRange(0, 0);
   const events = new AbortController();

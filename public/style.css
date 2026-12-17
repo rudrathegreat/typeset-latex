@@ -164,9 +164,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .visual-figure, .visual-center { text-align: center; }
 .visual-figure > p { margin: 4px 0; }
 .visual-graphic { max-width: 100%; object-fit: contain; vertical-align: middle; }
-.visual-editor { border: 1px solid var(--line); border-radius: 4px; margin-top: 6px; padding: 8px; }
-.visual-editor label { display: block; font-size: 11px; }
-.visual-editor textarea { display: block; width: 100%; min-height: 44px; margin: 4px 0; border: 1px solid #565656; border-radius: 3px; padding: 6px; resize: vertical; background: var(--bg); color: var(--text); font: 12px/1.5 "Cascadia Code",Consolas,monospace; }
+.visual-editor { margin-top: 6px; font: 13px/22px "Cascadia Code",Consolas,monospace; }
+.visual-editor .source { margin-bottom: 4px; }
+.visual-editor .source :is(pre,textarea) { padding: 0; }
+.visual-editor .source textarea { display: block; position: relative; height: auto; field-sizing: content; min-height: 1lh; max-height: 12lh; resize: vertical; }
 .visual-editor-actions { display: flex; justify-content: flex-end; gap: 4px; }
 .visual-editor-actions button { padding: 2px 7px; border-radius: 4px; font-size: 11px; }
 dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); width: min(380px, 90vw); padding: 18px; overflow-wrap: anywhere; }
