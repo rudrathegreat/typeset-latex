@@ -19,6 +19,7 @@ const activeKey = 'active-workspace';
 const copyKey = 'imported-copy';
 const folderAccess = { mode: 'readwrite' };
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
+const latexSource = path => /\.(?:tex|cls|sty|ltx|def|cfg)$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const filename = path => path.split('/').at(-1);
 const fileMark = path => path.endsWith('.tex') ? '<i class="tex-icon">T<span>ₑ</span>X</i>' : icon('file');
@@ -218,7 +219,7 @@ function highlightSource(layer, value, latex = true) {
 }
 
 function renderSource() {
-  const count = highlightSource(highlight, code.value, /\.(tex|cls|sty|ltx|def|cfg)$/i.test(active));
+  const count = highlightSource(highlight, code.value, latexSource(active));
   lineNumbers.innerHTML = Array.from({ length: count }, (_, index) => '<span>' + (index + 1) + '</span>').join('');
   renderOutline();
   syncLineNumbers();
@@ -254,6 +255,8 @@ function refreshEditor() {
   const content = files.get(active);
   code.readOnly = typeof content !== 'string';
   code.value = typeof content === 'string' ? content : active ? 'Binary asset: ' + active : '';
+  $('file-language').textContent = !active ? '' : code.readOnly ? 'Binary'
+    : latexSource(active) ? 'LaTeX' : /\.bib$/i.test(active) ? 'BibTeX' : 'Plain text';
   code.setSelectionRange(0, 0);
   code.scrollTop = code.scrollLeft = 0;
   renderTree();
@@ -819,8 +822,18 @@ function afterFileChange(previousEntry, message) {
 
 function newItem(kind, parent = '') {
   const folder = kind === 'folder';
-  modal('New ' + kind, pathInput(parent ? parent + '/' : '', folder ? 'sections' : 'main.tex'), async () => {
-    const path = enteredPath();
+  const typePicker = folder ? '' : `<label for="file-extension">Default extension</label>
+    <select id="file-extension">
+      <option value=".tex">LaTeX (.tex)</option>
+      <option value=".bib">BibTeX (.bib)</option>
+      <option value=".txt">Plain text (.txt)</option>
+      <option value="">None</option>
+    </select>`;
+  const input = pathInput(parent ? parent + '/' : '', folder ? 'sections' : 'filename');
+  modal('New ' + kind, input + typePicker, async () => {
+    let path = enteredPath();
+    const name = filename(path);
+    if (!folder && name && !name.includes('.')) path += $('file-extension').value;
     validateDestination(path);
     await createInProject(path, folder);
     const previousEntry = entry;
