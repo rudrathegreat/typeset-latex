@@ -1,3 +1,5 @@
+import { attachVisualBlocks, emptyVisualText, getVisualSelection, visualFormat, visualTextRanges } from './visual-editing.js';
+
 const headings = { part: 'h2', chapter: 'h2', section: 'h2', subsection: 'h3', subsubsection: 'h4', paragraph: 'h5' };
 const formatting = { textbf: 'strong', textit: 'em', emph: 'em', texttt: 'code', underline: 'u', textsc: 'span', textrm: 'span', textsf: 'span', textnormal: 'span', mbox: 'span' };
 const textSymbols = { textbackslash: '\\', textasciitilde: '~', textasciicircum: '^', textless: '<', textgreater: '>' };
@@ -5,7 +7,7 @@ const namedText = { TeX: 'TeX', LaTeX: 'LaTeX', ldots: '\u2026', dots: '\u2026',
 const escapedText = { '\\': '\\textbackslash{}', '~': '\\textasciitilde{}', '^': '\\textasciicircum{}', '<': '\\textless{}', '>': '\\textgreater{}' };
 const mathDelimiters = { '$': '$', '$$': '$$', '\\(': '\\)', '\\[': '\\]' };
 const mathEnvironments = /^(?:equation|align|alignat|gather|multline|displaymath)\*?$/;
-const blockTokens = /\\(?:part|chapter|section|subsection|subsubsection|paragraph|caption)\*?(?![a-zA-Z*])|\\(?:begin|end)\{[\w*@-]+\}|\\maketitle\b|\\\[|\$\$|%[^\n]*|\\(?:[()[\]$%\\])|\$(?!\$)|\n[ \t]*\n/g;
+const blockTokens = /\\(?:part|chapter|section|subsection|subsubsection|paragraph|caption)\*?(?![a-zA-Z*])|\\(?:begin|end)\{[\w*@-]+\}|\\maketitle\b|\\\[|\$\$|%[^\n]*|\\(?:[()[\]$%\\{}])|\$(?!\$)|\n[ \t]*\n|\{/g;
 const inlineTokens = /%[^\n]*(?:\n|$)|\\[([]|\$\$?|\\[a-zA-Z]+\*?|\\[^\n]|[{}~]|---|--|[ \t\n]+/g;
 const graphicTypes = new Map([
   ['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'],
@@ -217,11 +219,12 @@ function encodeText(text) {
   return { latex, offsets };
 }
 
-function editableText(text, offsets, preview, replaceWhole = false) {
+function editableText(text, offsets, preview, replaceWhole = false, placeholder = false) {
   // Character boundaries map back to source, including escapes and collapsed whitespace.
-  const range = { start: offsets[0], end: offsets.at(-1) };
+  const range = { start: offsets[0], end: offsets.at(-1) + (placeholder ? emptyVisualText.length : 0) };
   offsets = offsets.map(offset => offset - range.start);
   let latex = preview.source.slice(range.start, range.end);
+  let edited = false;
   // Browser undo restores displayed text. These snapshots also restore its LaTeX spelling.
   const history = new Map([[text, { latex, offsets, replaceWhole }]]);
   preview.ranges.push(range);
@@ -230,6 +233,14 @@ function editableText(text, offsets, preview, replaceWhole = false) {
   node.contentEditable = 'plaintext-only';
   node.setAttribute('role', 'textbox');
   node.setAttribute('aria-label', 'Edit text');
+  visualTextRanges.set(node, {
+    range,
+    sourceOffset(index) {
+      if (replaceWhole && text.length) return index === 0 ? range.start : index === text.length ? range.end : undefined;
+      const offset = offsets[index];
+      return offset === undefined ? undefined : range.start + offset;
+    }
+  });
   node.onbeforeinput = event => {
     if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') event.preventDefault();
   };
@@ -240,6 +251,7 @@ function editableText(text, offsets, preview, replaceWhole = false) {
   function update(event) {
     const next = node.textContent;
     if (next === text || !node.isConnected) return;
+    edited = true;
     const snapshot = /^(historyUndo|historyRedo)$/.test(event.inputType) && history.get(next);
     let start = 0;
     let end = text.length;
@@ -252,10 +264,12 @@ function editableText(text, offsets, preview, replaceWhole = false) {
       }
     }
     const oldStart = offsets[start];
-    const oldEnd = replaceWhole || snapshot ? offsets.at(-1) : offsets[end];
-    const replacement = snapshot || encodeText(next.slice(start, nextEnd));
+    const oldEnd = replaceWhole || snapshot ? latex.length : offsets[end];
+    const empty = placeholder && !next;
+    const replacement = snapshot || (empty ? { latex: emptyVisualText, offsets: [0] } : encodeText(next.slice(start, nextEnd)));
     const delta = replacement.latex.length - (oldEnd - oldStart);
     preview.replaceText(range.start + oldStart, range.start + oldEnd, replacement.latex);
+    preview.source = preview.source.slice(0, range.start + oldStart) + replacement.latex + preview.source.slice(range.start + oldEnd);
     offsets = offsets.slice(0, start)
       .concat(replacement.offsets.map(offset => oldStart + offset), offsets.slice(end + 1).map(offset => offset + delta));
     latex = latex.slice(0, oldStart) + replacement.latex + latex.slice(oldEnd);
@@ -266,25 +280,54 @@ function editableText(text, offsets, preview, replaceWhole = false) {
       other.start += delta;
       other.end += delta;
     }
+    for (const block of [...preview.blockRanges, ...preview.itemRanges]) {
+      if (block.node.contains(node)) block.end += delta;
+      else if (block.start >= previousEnd) {
+        block.start += delta;
+        block.end += delta;
+      }
+    }
     text = next;
-    replaceWhole = Boolean(snapshot?.replaceWhole);
+    replaceWhole = empty || Boolean(snapshot?.replaceWhole);
     if (history.size >= 50) history.delete(history.keys().next().value);
     history.set(text, { latex, offsets, replaceWhole });
   }
   node.oninput = event => { if (!event.isComposing) update(event); };
   node.oncompositionend = update;
   node.onkeydown = event => {
-    if (event.isComposing || event.key !== 'Enter') return;
+    if (event.isComposing) return;
+    const shortcut = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (shortcut && !event.altKey && !edited && (key === 'z' || key === 'y')) {
+      event.preventDefault();
+      preview.sourceHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo', range.start);
+      return;
+    }
+    const command = { b: 'textbf', i: 'textit', u: 'underline' }[key];
+    if (shortcut && !event.altKey && command) {
+      const selection = getVisualSelection(node.closest('#visual-document'));
+      if (selection) {
+        event.preventDefault();
+        visualFormat(selection, command);
+      }
+      return;
+    }
+    if (event.key !== 'Enter' || shortcut || event.shiftKey) return;
     event.preventDefault();
     event.stopPropagation();
-    node.blur();
+    preview.enterBlock?.(node);
   };
+  visualTextRanges.get(node).preview = preview;
   return node;
 }
 
 function inline(source, base, preview, depth = 0) {
   const result = document.createDocumentFragment();
   if (depth >= 20) return result;
+  if (source === emptyVisualText) {
+    result.append(editableText('', [base], preview, true, true));
+    return result;
+  }
   let text = '';
   let offsets = [];
   function flush() {
@@ -406,6 +449,7 @@ function list(source, base, ordered, depth, preview) {
     const [from, to] = trimRange(source, start, end);
     item.append(...renderBlocks(source, from, to, base, preview, depth + 1));
     if (!item.children.length) item.append(editableText('', [base + from], preview));
+    preview.itemRanges.push({ node: item, start: base + from, end: base + to });
     node.append(item);
   }
   for (let match; (match = items.exec(source));) {
@@ -506,12 +550,19 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
   tokens.lastIndex = start;
   let paragraph = start;
 
+  function addBlock(node, from, to, kind) {
+    blocks.push(node);
+    if (!depth) preview.blockRanges.push({ node, start: base + from, end: base + to, kind });
+  }
+
   function addParagraph(to) {
     const [from, trimmedEnd] = trimRange(source, paragraph, to);
     if (from === trimmedEnd) return;
     const node = element('p');
     node.append(inline(source.slice(from, trimmedEnd), base + from, preview));
-    if (node.textContent.trim() || node.querySelector('br, .visual-math, .visual-graphic')) blocks.push(node);
+    if (node.textContent.trim() || node.querySelector('br, .visual-math, .visual-graphic') || source.slice(from, trimmedEnd) === emptyVisualText) {
+      addBlock(node, from, trimmedEnd, 'paragraph');
+    }
   }
 
   for (let match; (match = tokens.exec(body));) {
@@ -522,6 +573,11 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
     if (token.startsWith('\n')) {
       addParagraph(from);
       paragraph = to;
+      continue;
+    }
+    if (token === '{') {
+      const group = argument(body, from);
+      if (group) tokens.lastIndex = group.end + 1;
       continue;
     }
     if (token === '$' || token === '\\(') {
@@ -578,13 +634,15 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
         metadata.set(command[1], arg);
         commands.lastIndex = arg.end + 1;
       }
+      const title = element('header');
       for (const [key, tag] of [['title', 'h1'], ['author', 'p'], ['date', 'p']]) {
         const arg = metadata.get(key);
         if (!arg) continue;
         const line = element(tag);
         line.append(inline(preamble.slice(arg.start, arg.end), arg.start, preview));
-        blocks.push(line);
+        title.append(line);
       }
+      if (title.childElementCount) addBlock(title, from, to, 'title');
       continue;
     } else {
       const command = token.slice(1).replace(/\*$/, '');
@@ -599,7 +657,7 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
       to = arg.end + 1;
     }
     addParagraph(from);
-    blocks.push(node);
+    addBlock(node, from, to);
     paragraph = tokens.lastIndex = to;
   }
   addParagraph(end);
@@ -611,7 +669,7 @@ export function renderVisualDocument(source, callbacks) {
   const folders = ['', ...[entry, path].map(file => file.slice(0, file.lastIndexOf('/') + 1))];
   const searchPaths = graphicPaths(source);
   const preview = {
-    ...callbacks, source, ranges: [], figureCount: 0, graphicFolders: [...new Set(folders)],
+    ...callbacks, source, ranges: [], blockRanges: [], itemRanges: [], figureCount: 0, graphicFolders: [...new Set(folders)],
     graphicSearchPaths: searchPaths.length || path === entry ? searchPaths : graphicPaths(files?.get(entry) ?? '')
   };
   const documentStart = /%[^\n]*|\\begin\{document\}|\\./g;
@@ -629,11 +687,7 @@ export function renderVisualDocument(source, callbacks) {
     const paragraph = element('p');
     paragraph.append(editableText('', [end], preview));
     blocks.push(paragraph);
+    preview.blockRanges.push({ node: paragraph, start: end, end, kind: 'paragraph' });
   }
-  return blocks.map(node => {
-    const block = element('div');
-    block.className = 'visual-block';
-    block.append(node);
-    return block;
-  });
+  return attachVisualBlocks(blocks, preview);
 }

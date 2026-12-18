@@ -21,6 +21,8 @@ Press **Ctrl+Enter** to compile, or enable automatic compilation in **View → S
 
 Choose **Source + Visual** in the workspace layout selector to preview the active `.tex` file without compiling. Choose **All three views** to see the source, visual preview, and PDF together. The visual preview loads `\includegraphics` images from the open project and renders `\caption` text with each figure. Click rendered text, a caption, or a table cell to edit it directly. Edits update the source draft as you type. Click an equation to edit its LaTeX, then choose **Apply** or press **Ctrl+Enter**. Use **Save File** to write the source draft to disk.
 
+Drag a block by its handle to reorder it, or click the handle for **Move up** and **Move down**. Use **+** to insert a paragraph, heading, bulleted list, or numbered list. Press **Enter** to start a paragraph or continue a list, and press **/** in an empty paragraph to choose its block type. Select text to use the bold, italic, and underline toolbar or press **Ctrl+B**, **Ctrl+I**, or **Ctrl+U** (**Cmd** on macOS).
+
 ## LaTeX packages
 
 Use `\usepackage` in the document preamble. The browser compiler loads the bundled New TX fonts on demand for `newtxtext`, `newtxmath`, and `newtx`. It also accepts `newtxtstyle` and `newtxtmath` as aliases when the project supplies no package with the requested name. [CTAN New TX distribution](https://ctan.org/pkg/newtx)

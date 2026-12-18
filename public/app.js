@@ -1,5 +1,6 @@
 import { icon, hydrateIcons } from './icons.js';
 import { renderVisualDocument } from './visual-preview.js';
+import { focusVisualSource, installVisualFormatting } from './visual-editing.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
@@ -9,6 +10,7 @@ const layout = $('workspace-layout');
 const visualPane = document.querySelector('.visual-pane');
 const pdfPane = document.querySelector('.preview-pane');
 const visualDocument = $('visual-document');
+const hideVisualFormatting = installVisualFormatting(visualDocument);
 let visualImageUrls = new Map();
 let equationEditorEvents;
 let undoTarget = code;
@@ -262,10 +264,11 @@ function refreshEditor() {
 
 function renderVisual() {
   equationEditorEvents?.abort();
+  hideVisualFormatting();
   const supported = !visualPane.hidden && active && /\.tex$/i.test(active) && !code.readOnly;
   const nextImageUrls = new Map();
   $('visual-file').textContent = supported ? filename(active) : '';
-  $('visual-note').textContent = supported ? 'Click text or a table cell to type. Click an equation to edit its LaTeX.' : 'Open a .tex file to preview it.';
+  $('visual-note').textContent = supported ? 'Drag a block by its handle, use + to add a block, or select text to format it.' : 'Open a .tex file to preview it.';
   visualDocument.replaceChildren(...(supported ? renderVisualDocument(code.value, {
     files, path: active, entry: entry ?? '', loadPdf: loadPdfLibrary,
     imageUrl(path, contents, type) {
@@ -282,12 +285,31 @@ function renderVisual() {
       code.setRangeText(latex, start, end, 'preserve');
       updateSource(false);
     },
+    commit(start, end, latex, focusOffset, focusHandle) {
+      replaceVisualSource(start, end, latex);
+      focusVisualSource(visualDocument, focusOffset, focusHandle);
+    },
+    sourceHistory(command, offset) {
+      code.focus({ preventScroll: true });
+      document.execCommand(command);
+      focusVisualSource(visualDocument, offset);
+    },
     editEquation
   }) : []));
   for (const [path, image] of visualImageUrls) {
     if (nextImageUrls.get(path) !== image) URL.revokeObjectURL(image.url);
   }
   visualImageUrls = nextImageUrls;
+}
+
+function replaceVisualSource(start, end, latex) {
+  code.focus({ preventScroll: true });
+  code.setSelectionRange(start, end);
+  const changed = latex ? document.execCommand('insertText', false, latex) : document.execCommand('delete');
+  if (!changed) {
+    code.setRangeText(latex, start, end, 'end');
+    updateSource(true);
+  }
 }
 
 function editEquation(equation, range) {
@@ -344,13 +366,7 @@ function editEquation(equation, range) {
     event.preventDefault();
     const { start, end } = range;
     if (field.value === code.value.slice(start, end)) return close();
-    code.focus({ preventScroll: true });
-    code.setSelectionRange(start, end);
-    const changed = field.value ? document.execCommand('insertText', false, field.value) : document.execCommand('delete');
-    if (!changed) {
-      code.setRangeText(field.value, start, end, 'end');
-      updateSource(true);
-    }
+    replaceVisualSource(start, end, field.value);
     visualDocument.querySelectorAll('.visual-math')[index]?.focus({ preventScroll: true });
   };
   form.onkeydown = event => {
