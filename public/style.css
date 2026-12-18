@@ -129,19 +129,20 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 #empty-preview { margin-top: 50px; }
 #visual-file { min-width: 0; color: #aaa; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 12px; }
 .visual-pane .preview-label { white-space: nowrap; }
-.visual-scroll { flex: 1; min-height: 0; overflow: auto; background: #171717; padding: 16px clamp(10px, 2vw, 28px) 28px; }
-.visual-note { margin: 0 auto 14px; max-width: 680px; color: #b2b2b2; font-size: 11px; }
+.visual-scroll { --visual-inset: 8px; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; background: #171717; padding: 16px clamp(10px, 2vw, 28px) 28px; }
+.visual-note { margin: 0 auto 14px; max-width: 680px; padding-inline: var(--visual-inset); color: #b2b2b2; font-size: 11px; }
 #visual-document { max-width: 680px; margin: auto; font-size: 14px; line-height: 1.65; color: #e0e0e0; }
-.visual-block { position: relative; padding: 3px 8px 3px 52px; overflow-wrap: anywhere; }
+.visual-block { position: relative; padding: 3px var(--visual-inset); overflow-wrap: anywhere; }
 .visual-block > :first-child { margin: 4px 0; }
-.visual-block-controls { position: absolute; top: 6px; left: 2px; display: flex; gap: 2px; opacity: .45; }
-.visual-block:is(:hover,:focus-within) .visual-block-controls { opacity: 1; }
-.visual-block-controls button { width: 22px; height: 23px; border-radius: 4px; font-size: 16px; line-height: 1; }
+.visual-block-controls { position: absolute; z-index: 1; top: 7px; inset-inline-end: calc(100% - var(--visual-inset)); margin-inline-end: clamp(2px, .4vw, 4px); display: flex; flex-direction: column; border-radius: 4px; background: #252525; opacity: 0; pointer-events: none; }
+.visual-block:hover > .visual-block-controls,
+.visual-block-controls:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.visual-block-controls button { width: clamp(16px, 2.25vw, 18px); height: 19px; padding: 0; border-radius: 4px; font-size: 15px; line-height: 1; }
 .visual-block-controls button:hover,.visual-popup button:hover { background: #ffffff16; }
 .visual-block-controls .visual-grip { cursor: grab; }
 .visual-block-controls .visual-grip:active { cursor: grabbing; }
 .visual-block-controls button:disabled,.visual-popup button:disabled { opacity: .35; cursor: default; }
-.visual-block[data-drop]::after { content: ''; position: absolute; right: 8px; left: 52px; height: 2px; background: #9fbfff; pointer-events: none; }
+.visual-block[data-drop]::after { content: ''; position: absolute; inset-inline: var(--visual-inset); height: 2px; background: #9fbfff; pointer-events: none; }
 .visual-block[data-drop="before"]::after { top: 0; }
 .visual-block[data-drop="after"]::after { bottom: 0; }
 .visual-popup { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid #494949; border-radius: 6px; background: #252525; color: var(--text); box-shadow: 0 6px 20px #0007; font: 13px/1.4 Inter,"Segoe UI",sans-serif; }
