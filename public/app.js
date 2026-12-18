@@ -268,7 +268,7 @@ function renderVisual() {
   const supported = !visualPane.hidden && active && /\.tex$/i.test(active) && !code.readOnly;
   const nextImageUrls = new Map();
   $('visual-file').textContent = supported ? filename(active) : '';
-  $('visual-note').textContent = supported ? 'Drag a block by its handle, use + to add a block, or select text to format it.' : 'Open a .tex file to preview it.';
+  $('visual-note').hidden = Boolean(supported);
   visualDocument.replaceChildren(...(supported ? renderVisualDocument(code.value, {
     files, path: active, entry: entry ?? '', loadPdf: loadPdfLibrary,
     imageUrl(path, contents, type) {

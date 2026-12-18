@@ -621,7 +621,7 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
         node.className = 'visual-center';
         node.append(...renderBlocks(body, contentStart, close, base, preview, depth + 1, undefined, inFigure));
       } else if (name === 'abstract' || name === 'quote' || name === 'quotation') {
-        node = element('blockquote');
+        node = element(name === 'abstract' ? 'section' : 'blockquote');
         if (name === 'abstract') node.append(element('strong', 'Abstract'));
         node.append(...renderBlocks(body, contentStart, close, base, preview, depth + 1));
       } else node = unavailable();
