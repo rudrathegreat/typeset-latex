@@ -129,12 +129,12 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 #empty-preview { margin-top: 50px; }
 #visual-file { min-width: 0; color: #aaa; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 12px; }
 .visual-pane .preview-label { white-space: nowrap; }
-.visual-scroll { --visual-inset: 8px; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; background: #171717; padding: 16px clamp(10px, 2vw, 28px) 28px; }
+.visual-scroll { --visual-inset: 8px; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; background: #171717; padding-block: 16px 28px; padding-inline: clamp(13px, 2vw, 28px) clamp(10px, 2vw, 28px); }
 .visual-note { margin: 0 auto 14px; max-width: 680px; padding-inline: var(--visual-inset); color: #b2b2b2; font-size: 11px; }
 #visual-document { max-width: 680px; margin: auto; font-size: 14px; line-height: 1.65; color: #e0e0e0; }
 .visual-block { position: relative; padding: 3px var(--visual-inset); overflow-wrap: anywhere; }
 .visual-block > :first-child { margin: 4px 0; }
-.visual-block-controls { position: absolute; z-index: 1; top: 7px; inset-inline-end: calc(100% - var(--visual-inset)); margin-inline-end: clamp(2px, .4vw, 4px); display: flex; flex-direction: column; border-radius: 4px; background: #252525; opacity: 0; pointer-events: none; }
+.visual-block-controls { position: absolute; z-index: 1; top: 7px; inset-inline-end: calc(100% - var(--visual-inset)); margin-inline-end: clamp(5px, .65vw, 7px); display: flex; flex-direction: column; border-radius: 4px; background: #252525; opacity: 0; pointer-events: none; }
 .visual-block:hover > .visual-block-controls,
 .visual-block-controls:has(:focus-visible) { opacity: 1; pointer-events: auto; }
 .visual-block-controls button { width: clamp(16px, 2.25vw, 18px); height: 19px; padding: 0; border-radius: 4px; font-size: 15px; line-height: 1; }

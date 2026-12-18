@@ -200,6 +200,32 @@ export function attachVisualBlocks(nodes, preview) {
     }
   }
 
+  function deleteEmptyBlock(block, target) {
+    const item = target.closest('li');
+    if (item ? item.parentElement !== block.node : block.kind !== 'paragraph' && block.kind !== 'heading') return false;
+    const container = item ?? block.node;
+    if (container.textContent.trim() || container.querySelector('br:not(.visual-text br), .visual-math, .visual-graphic, .visual-table, ol, ul')) {
+      return false;
+    }
+
+    const index = ranges.indexOf(block);
+    const previous = ranges[index - 1];
+    const next = ranges[index + 1];
+    const previousNode = item?.previousElementSibling ?? previous?.node;
+    const priorText = [...(previousNode?.querySelectorAll('.visual-text') ?? [])].at(-1);
+    const focus = visualTextRanges.get(priorText)?.range.end;
+    if (item && (item.previousElementSibling || item.nextElementSibling)) {
+      const range = preview.itemRanges.find(range => range.node === item);
+      const start = range.start - range.markerLength;
+      preview.commit(start, range.end, '', focus ?? start);
+    } else {
+      const separator = previous?.kind === 'paragraph' && next?.kind === 'paragraph'
+        ? blockBreak(preview.source.slice(previous.start, block.start), preview.source.slice(block.end, next.end)) : '';
+      preview.commit(block.start, block.end, separator, focus ?? block.start);
+    }
+    return true;
+  }
+
   preview.enterBlock = node => {
     const selection = window.getSelection();
     const item = node.closest('li');
@@ -290,8 +316,15 @@ export function attachVisualBlocks(nodes, preview) {
       showDrop();
     };
     row.onkeydown = event => {
-      if (event.isComposing || event.key !== '/' || block.kind !== 'paragraph' ||
-          !event.target.matches('.visual-text') || node.textContent.trim()) return;
+      if (event.isComposing || !event.target.matches('.visual-text')) return;
+      if (event.key === 'Backspace' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        const selection = window.getSelection();
+        if (selection?.isCollapsed && event.target.contains(selection.anchorNode) && deleteEmptyBlock(block, event.target)) {
+          event.preventDefault();
+        }
+        return;
+      }
+      if (event.key !== '/' || block.kind !== 'paragraph' || node.textContent.trim()) return;
       event.preventDefault();
       openMenu(add, blockTypes.map(([label, make]) => [label, () => insert(block, make, true)]));
     };

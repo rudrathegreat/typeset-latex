@@ -303,6 +303,11 @@ function renderVisual() {
 }
 
 function replaceVisualSource(start, end, latex) {
+  if (start === end && !latex) {
+    // A paragraph cleared in the visual editor can still be present without any source text.
+    renderVisual();
+    return;
+  }
   code.focus({ preventScroll: true });
   code.setSelectionRange(start, end);
   const changed = latex ? document.execCommand('insertText', false, latex) : document.execCommand('delete');

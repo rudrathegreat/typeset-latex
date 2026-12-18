@@ -444,12 +444,13 @@ function list(source, base, ordered, depth, preview) {
   const items = /\\item(?![a-zA-Z])(?:\[[^\]\n]*\])?|\\begin\{([\w*@-]+)\}|%[^\n]*|\\./g;
   const node = element(ordered ? 'ol' : 'ul');
   let start = null;
+  let markerStart;
   function appendItem(end) {
     const item = element('li');
     const [from, to] = trimRange(source, start, end);
     item.append(...renderBlocks(source, from, to, base, preview, depth + 1));
     if (!item.children.length) item.append(editableText('', [base + from], preview));
-    preview.itemRanges.push({ node: item, start: base + from, end: base + to });
+    preview.itemRanges.push({ node: item, start: base + from, end: base + to, markerLength: from - markerStart });
     node.append(item);
   }
   for (let match; (match = items.exec(source));) {
@@ -458,6 +459,7 @@ function list(source, base, ordered, depth, preview) {
       if (end >= 0) items.lastIndex = end + match[1].length + 6;
     } else if (match[0].startsWith('\\item')) {
       if (start !== null) appendItem(match.index);
+      markerStart = match.index;
       start = items.lastIndex;
     }
   }
@@ -570,6 +572,7 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
     const from = match.index;
     let to = tokens.lastIndex;
     let node;
+    let kind;
     if (token.startsWith('\n')) {
       addParagraph(from);
       paragraph = to;
@@ -655,9 +658,10 @@ function renderBlocks(source, start, end, base, preview, depth = 0, preamble, in
       if (inFigure && token === '\\caption') node.append(element('strong', 'Figure ' + ++preview.figureCount + '. '));
       node.append(inline(body.slice(arg.start, arg.end), base + arg.start, preview));
       to = arg.end + 1;
+      if (command !== 'caption') kind = 'heading';
     }
     addParagraph(from);
-    addBlock(node, from, to);
+    addBlock(node, from, to, kind);
     paragraph = tokens.lastIndex = to;
   }
   addParagraph(end);
