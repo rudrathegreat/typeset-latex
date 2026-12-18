@@ -32,16 +32,30 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .border-button { margin-left: auto; border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .workspace-layout { margin-left: auto; min-width: 0; max-width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 6px; }
 .workspace-layout:not([hidden]) + .border-button { margin-left: 0; }
-.home { grid-row: 2 / -1; display: grid; place-items: center; padding: 24px; overflow: auto; }
-.home-content { width: min(100%, 420px); padding: 32px 0; }
+.home { grid-row: 2 / -1; display: grid; align-items: safe center; justify-items: center; padding: 24px; overflow: auto; }
+.home-content { width: min(100%, 780px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 6vw, 72px); padding: 32px 0; }
 .home-icon { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 10px; background: #1b1b1b; }
 .home-icon svg { width: 24px; height: 24px; }
 .home h1 { margin: 22px 0 8px; font-size: clamp(27px, 6vw, 36px); line-height: 1.15; font-weight: 500; letter-spacing: -.04em; }
-.home p { margin: 0 0 24px; max-width: 350px; color: #b2b2b2; font-size: 14px; line-height: 1.55; }
+.home p { color: #b2b2b2; font-size: 14px; line-height: 1.55; }
+.home-description { margin: 0 0 24px; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .primary-button { display: inline-flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 6px; color: #111; background: #f3f3f3; }
 .primary-button:not(:disabled):is(:hover, :active) { background: #d8d8d8; }
 .primary-button:disabled { opacity: .65; }
 #home-status { margin: 14px 0 0; }
+.recent-projects { padding-left: 24px; border-left: 1px solid var(--line); }
+.recent-projects h2 { margin: 0 0 12px; font-size: 17px; font-weight: 500; }
+#recent-empty { margin: 0; }
+#recent-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.recent-project { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 8px 10px; border-radius: 6px; text-align: left; }
+.recent-project > i { color: #b2b2b2; }
+.recent-project-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-project-details { display: block; margin-top: 2px; color: #b2b2b2; font-size: 11px; }
+@media (max-width: 600px) {
+  .home-content { grid-template-columns: minmax(0, 1fr); max-width: 420px; }
+  .recent-projects { padding: 20px 0 0; border-left: 0; border-top: 1px solid var(--line); }
+}
 .workspace { display: grid; grid-template-columns: 47px 222px minmax(0,1fr); min-height: 0; }
 .workspace.sidebar-hidden { grid-template-columns: 47px minmax(0,1fr); }
 .activity { border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding-top: 6px; }

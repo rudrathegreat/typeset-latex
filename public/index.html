@@ -21,14 +21,23 @@
   <button id="open-folder" class="border-button" hidden><i data-icon="folder-open"></i> Open Folder</button>
 </header>
 <main id="home" class="home">
-  <section class="home-content" aria-labelledby="home-title">
-    <div class="home-icon"><i data-icon="folder-open"></i></div>
-    <h1 id="home-title">Open a project folder</h1>
-    <p>Choose the folder that contains your LaTeX project, or open an empty folder to start one.</p>
-    <button id="home-open-folder" class="primary-button"><i data-icon="folder-open"></i> Open Folder</button>
-    <button id="resume-folder" class="primary-button" hidden><i data-icon="folder-open"></i> Resume Folder</button>
-    <p id="home-status" role="status" hidden></p>
-  </section>
+  <div class="home-content">
+    <section aria-labelledby="home-title">
+      <div class="home-icon"><i data-icon="folder-open"></i></div>
+      <h1 id="home-title">Open a project folder</h1>
+      <p class="home-description">Choose the folder that contains your LaTeX project, or open an empty folder to start one.</p>
+      <div class="home-actions">
+        <button id="home-open-folder" class="primary-button"><i data-icon="folder-open"></i> Open Folder</button>
+        <button id="resume-folder" class="primary-button" hidden><i data-icon="folder-open"></i> Resume Folder</button>
+      </div>
+      <p id="home-status" role="status" hidden></p>
+    </section>
+    <section class="recent-projects" aria-labelledby="recent-title">
+      <h2 id="recent-title">Recent projects</h2>
+      <p id="recent-empty">No recent projects yet.</p>
+      <ul id="recent-list" role="list" hidden></ul>
+    </section>
+  </div>
 </main>
 <div id="workspace" class="workspace" hidden>
   <aside class="activity" aria-label="Workspace views">

@@ -36,13 +36,14 @@ const database = await openStorage().catch(() => null);
 async function storedWorkspaces() {
   if (!database) return [];
   return new Promise(resolve => {
-    const request = database.transaction('workspace').objectStore('workspace').getAll();
+    // Array keys hold imported file contents. String keys hold workspace metadata.
+    const request = database.transaction('workspace').objectStore('workspace').getAll(IDBKeyRange.upperBound([], true));
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => resolve([]);
   });
 }
 const stored = await storedWorkspaces();
-const history = new Map(stored.filter(record => record.directory).map(record => [record.id, record]));
+const history = new Map(stored.filter(record => record.id).map(record => [record.id, record]));
 const savedSelection = stored.find(record => record.activeId);
 const savedCopy = stored.find(record => record.copy)?.copy;
 const savedWorkspace = history.get(savedSelection?.activeId) ?? (savedSelection?.imported && savedCopy && {
@@ -57,10 +58,12 @@ let active = null;
 let tabs = [];
 let directory = null;
 let workspaceId = null;
+let lastOpened = 0;
 let workspaceOpen = false;
 let changingFolder = false;
 let fileOperation = false;
 let copyChanged = false;
+let copyStorageFailed = !database;
 let folderOpen = true;
 let outlineOpen = true;
 let collapsed = new Set();
@@ -82,38 +85,42 @@ let fitWidth = false;
 let nativeMode = false;
 
 function persist({ activate = false, saveCopy = false } = {}) {
-  const snapshot = { id: workspaceId, directory, drafts: [...drafts], entry, active, tabs: [...tabs] };
+  const snapshot = { id: workspaceId, name: project, directory, lastOpened, drafts: [...drafts], entry, active, tabs: [...tabs] };
   if (directory) history.set(workspaceId, snapshot);
   if (!database) return;
-  const store = database.transaction('workspace', 'readwrite').objectStore('workspace');
-  if (directory) {
-    store.put(snapshot, workspaceId);
-    if (activate) {
-      store.put({ activeId: workspaceId }, activeKey);
-      store.delete(copyKey);
-    }
-    return;
-  }
-
   // Keep file contents separate so typing only saves drafts and editor state.
-  const imported = { ...snapshot, copyChanged };
-  const copy = saveCopy ? { name: project, source: [...files], subfolders: [...folders] } : null;
-  if (copy) imported.drafts = [];
-  const writeCopy = () => {
-    store.put({ activeId: imported.id, imported }, activeKey);
-    if (copy) store.put({ copy }, copyKey);
-  };
-  if (activate) {
-    writeCopy();
+  const transaction = database.transaction('workspace', 'readwrite');
+  const store = transaction.objectStore('workspace');
+  if (saveCopy) {
+    store.put({ source: [...files], subfolders: [...folders] }, [copyKey, workspaceId]);
+    snapshot.drafts = [];
+  }
+  if (!directory && !saveCopy && !history.has(workspaceId)) {
+    const request = store.get(workspaceId);
+    request.onsuccess = () => { if (request.result) store.put(snapshot, snapshot.id); };
   } else {
-    const request = store.get(activeKey);
-    request.onsuccess = () => {
-      if (request.result?.activeId === imported.id) writeCopy();
+    store.put(snapshot, workspaceId);
+  }
+  if (activate) {
+    store.put({ activeId: workspaceId }, activeKey);
+    store.delete(copyKey);
+  }
+  if (!directory) {
+    transaction.oncomplete = () => {
+      const previous = history.get(snapshot.id);
+      if (!saveCopy && !previous) return;
+      history.set(snapshot.id, snapshot);
+      if (!workspaceOpen && previous?.lastOpened !== snapshot.lastOpened) renderRecentProjects();
+    };
+    transaction.onabort = () => {
+      if (workspaceId !== snapshot.id) return;
+      copyStorageFailed = true;
+      showStatus('Could not store the imported project in this browser.', 'warning', 'warn');
     };
   }
 }
 
-function forgetWorkspace(id) {
+function clearActiveWorkspace(id) {
   if (!database) return;
   const store = database.transaction('workspace', 'readwrite').objectStore('workspace');
   const request = store.get(activeKey);
@@ -122,6 +129,18 @@ function forgetWorkspace(id) {
     store.delete(activeKey);
     store.delete(copyKey);
   };
+}
+
+function readImportedCopy(snapshot) {
+  if (snapshot.source) return snapshot;
+  return new Promise((resolve, reject) => {
+    const request = database.transaction('workspace').objectStore('workspace').get([copyKey, snapshot.id]);
+    request.onsuccess = () => {
+      if (request.result) resolve(request.result);
+      else reject(new Error('The imported copy is no longer available. Open the original folder again.'));
+    };
+    request.onerror = () => reject(request.error);
+  });
 }
 
 function rowActions(path, kind) {
@@ -468,6 +487,28 @@ function setWorkspaceVisible(open) {
   for (const id of ['menus', 'project-title', 'open-folder', 'workspace', 'status-bar']) $(id).hidden = !open;
 }
 
+const openedDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function renderRecentProjects() {
+  const recent = [...history.values()].sort((a, b) => (b.lastOpened ?? 0) - (a.lastOpened ?? 0));
+  const list = $('recent-list');
+  list.hidden = !recent.length;
+  $('recent-empty').hidden = Boolean(recent.length);
+  list.innerHTML = recent.map(snapshot => {
+    const name = snapshot.directory?.name ?? snapshot.name;
+    const details = [];
+    if (!snapshot.directory) details.push('Imported copy');
+    if (snapshot.lastOpened) {
+      const opened = new Date(snapshot.lastOpened);
+      details.push('<time datetime="' + opened.toISOString() + '">' + escape(openedDate.format(opened)) + '</time>');
+    }
+    return '<li><button class="recent-project" data-project="' + escape(snapshot.id) + '" title="' + escape(name) + '">'
+      + icon('folder') + '<span><span class="recent-project-name">' + escape(name) + '</span>'
+      + (details.length ? '<span class="recent-project-details">' + details.join(' · ') + '</span>' : '')
+      + '</span>' + icon('chevron-right') + '</button></li>';
+  }).join('');
+}
+
 function resetBuild() {
   epoch++;
   buildQueued = false;
@@ -484,6 +525,7 @@ function importProject(name, source, subfolders, handle = null, previous = null,
   folders = subfolders;
   directory = handle;
   workspaceId = previous?.id ?? (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'));
+  lastOpened = restoring && previous.lastOpened ? previous.lastOpened : Date.now();
   drafts = new Map((previous?.drafts ?? []).filter(([path]) => typeof files.get(path) === 'string'));
   for (const [path, contents] of drafts) files.set(path, contents);
   entry = files.has(previous?.entry) ? previous.entry : mainFile();
@@ -493,14 +535,17 @@ function importProject(name, source, subfolders, handle = null, previous = null,
   if (active && !tabs.includes(active)) tabs.push(active);
   collapsed = new Set();
   folderOpen = true;
-  copyChanged = previous?.copyChanged ?? false;
+  copyChanged = false;
+  copyStorageFailed = !database;
   $('resume-folder').hidden = true;
   $('copy-note').hidden = Boolean(handle);
   $('findbar').hidden = true;
   setWorkspaceVisible(true);
   resetBuild();
   refreshEditor();
-  if (!restoring) persist({ activate: true, saveCopy: !handle });
+  if (!restoring || !previous.lastOpened) {
+    persist({ activate: true, saveCopy: !handle && (!previous || Boolean(previous.source)) });
+  }
   if (entry && !pdfPane.hidden) compile();
   else if (entry) showStatus('Ready');
   else showStatus('Create or open a TeX file', 'file');
@@ -508,7 +553,7 @@ function importProject(name, source, subfolders, handle = null, previous = null,
 
 function closeFolder() {
   if (changingFolder || fileOperation || !confirmLeaveCopy()) return;
-  forgetWorkspace(workspaceId);
+  clearActiveWorkspace(workspaceId);
   resetBuild();
   directory = workspaceId = active = entry = null;
   files.clear();
@@ -518,12 +563,13 @@ function closeFolder() {
   copyChanged = false;
   refreshEditor();
   setWorkspaceVisible(false);
+  renderRecentProjects();
   setHomeStatus('');
   $('home-open-folder').focus();
 }
 
 function confirmLeaveCopy() {
-  return !copyChanged || window.confirm('Leave this imported folder? Changes to the imported copy will be lost.');
+  return !copyStorageFailed || !copyChanged || window.confirm('Leave this imported folder? Changes to the imported copy may be lost.');
 }
 
 function setHomeStatus(message) {
@@ -555,11 +601,12 @@ async function readProjectFile(file, path) {
   return bytes;
 }
 
-async function loadFolder(load) {
+async function loadFolder(load, trigger) {
   setHomeStatus('');
   changingFolder = true;
   $('home-open-folder').disabled = $('open-folder').disabled = true;
   $('resume-folder').disabled = true;
+  $('recent-list').inert = true;
   $('workspace').inert = $('menus').inert = true;
   try {
     await load();
@@ -569,8 +616,9 @@ async function loadFolder(load) {
     changingFolder = false;
     $('home-open-folder').disabled = $('open-folder').disabled = false;
     $('resume-folder').disabled = false;
+    $('recent-list').inert = false;
     $('workspace').inert = $('menus').inert = false;
-    if (!workspaceOpen) ($('resume-folder').hidden ? $('home-open-folder') : $('resume-folder')).focus();
+    if (!workspaceOpen) (trigger ?? ($('resume-folder').hidden ? $('home-open-folder') : $('resume-folder'))).focus();
     else if (active) code.focus();
     else if (!$('sidebar').hidden) $('new-file').focus();
     else $('toggle-sidebar').focus();
@@ -603,7 +651,7 @@ function openFolder() {
     const handle = await window.showDirectoryPicker(folderAccess);
     let previous;
     for (const snapshot of history.values()) {
-      if (await snapshot.directory.isSameEntry(handle)) {
+      if (snapshot.directory && await snapshot.directory.isSameEntry(handle)) {
         previous = snapshot;
         break;
       }
@@ -612,11 +660,27 @@ function openFolder() {
   });
 }
 
+function openRecentProject(snapshot, trigger) {
+  if (changingFolder) return;
+  return loadFolder(async () => {
+    const handle = snapshot.directory;
+    if (!handle) {
+      const copy = await readImportedCopy(snapshot);
+      importProject(snapshot.name, copy.source, new Set(copy.subfolders), null, history.get(snapshot.id) ?? snapshot);
+    } else if (await handle.requestPermission(folderAccess) === 'granted') {
+      await loadDirectory(handle, snapshot);
+    } else {
+      setHomeStatus('Folder access was not granted. You can try again or open another folder.');
+    }
+  }, trigger);
+}
+
 function restoreWorkspace(snapshot) {
   return loadFolder(async () => {
     const handle = snapshot.directory;
     if (!handle) {
-      importProject(snapshot.name, snapshot.source, new Set(snapshot.subfolders), null, snapshot, true);
+      const copy = await readImportedCopy(snapshot);
+      importProject(snapshot.name, copy.source, new Set(copy.subfolders), null, snapshot, true);
     } else if (await handle.queryPermission(folderAccess) === 'granted') {
       await loadDirectory(handle, snapshot, true);
     } else {
@@ -1364,6 +1428,11 @@ document.addEventListener('keydown', event => {
   }
 });
 $('open-folder').onclick = $('home-open-folder').onclick = openFolder;
+$('recent-list').onclick = event => {
+  const button = event.target.closest('[data-project]');
+  const snapshot = history.get(button?.dataset.project);
+  if (snapshot) openRecentProject(snapshot, button);
+};
 $('toggle-sidebar').onclick = toggleSidebar;
 $('new-file').onclick = () => newItem('file');
 $('new-folder').onclick = () => newItem('folder');
@@ -1425,6 +1494,7 @@ splitter.onkeydown = event => {
 };
 
 hydrateIcons();
+renderRecentProjects();
 setHomeStatus('');
 const savedLayout = localStorage.getItem('typeset.layout');
 setLayout(['visual', 'three'].includes(savedLayout) ? savedLayout : 'pdf');
