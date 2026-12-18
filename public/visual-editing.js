@@ -5,6 +5,7 @@ const blockTypes = [
   ['Paragraph', text => text],
   ['Heading', text => '\\section{' + text + '}'],
   ['Subheading', text => '\\subsection{' + text + '}'],
+  ['Sub-subheading', text => '\\subsubsection{' + text + '}'],
   ['Bulleted list', text => '\\begin{itemize}\n\\item ' + text + '\n\\end{itemize}'],
   ['Numbered list', text => '\\begin{enumerate}\n\\item ' + text + '\n\\end{enumerate}']
 ];
