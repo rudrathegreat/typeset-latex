@@ -147,6 +147,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .visual-block[data-drop="after"]::after { bottom: 0; }
 .visual-popup { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid #494949; border-radius: 6px; background: #252525; color: var(--text); box-shadow: 0 6px 20px #0007; font: 13px/1.4 Inter,"Segoe UI",sans-serif; }
 .visual-block-menu button { display: block; width: 100%; padding: 5px 12px; border-radius: 3px; text-align: left; }
+.visual-table-picker { display: grid; padding: 4px; width: min(248px, 90vw); }
+.visual-table-picker button { aspect-ratio: 1; padding: 2px; }
+.visual-table-picker button::before { content: ""; display: block; height: 100%; border: 1px solid #686868; border-radius: 2px; }
+.visual-table-picker button.selected::before { background: #34577e; border-color: #94c7ff; }
+.visual-table-size { padding: 4px 0 6px; text-align: center; font-variant-numeric: tabular-nums; }
 .visual-formatting:popover-open { display: flex; gap: 2px; }
 .visual-formatting button { width: 29px; height: 28px; border-radius: 3px; }
 .visual-textbf { font-weight: 700; }

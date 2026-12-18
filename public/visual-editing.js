@@ -21,6 +21,53 @@ function button(label, action, glyph = label) {
   return node;
 }
 
+function tableLatex(rows, columns, text) {
+  const row = Array(columns).fill(text).join(' & ') + ' \\\\\n\\hline';
+  return '\\begin{tabular}{|' + 'l|'.repeat(columns) + '}\n\\hline\n' +
+    Array(rows).fill(row).join('\n') + '\n\\end{tabular}';
+}
+
+function showTablePicker(menu, anchor, choose, back) {
+  const width = 10;
+  const height = 8;
+  const grid = document.createElement('div');
+  grid.className = 'visual-table-picker';
+  grid.style.gridTemplateColumns = 'repeat(' + width + ', 1fr)';
+  const size = document.createElement('div');
+  size.className = 'visual-table-size';
+  function highlight(cell, x, y) {
+    size.textContent = cell.getAttribute('aria-label');
+    grid.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+    cell.tabIndex = 0;
+    for (let i = 0; i < grid.children.length; i++) {
+      grid.children[i].classList.toggle('selected', i < y * width && i % width < x);
+    }
+  }
+  for (let y = 1; y <= height; y++) {
+    for (let x = 1; x <= width; x++) {
+      const label = x + (x === 1 ? ' column' : ' columns') + ' × ' + y + (y === 1 ? ' row' : ' rows');
+      const cell = button(label, () => choose(y, x), '');
+      cell.removeAttribute('title');
+      cell.tabIndex = -1;
+      cell.onpointerenter = () => cell.focus({ preventScroll: true });
+      cell.onfocus = () => highlight(cell, x, y);
+      cell.onkeydown = event => {
+        const dx = (event.key === 'ArrowRight') - (event.key === 'ArrowLeft');
+        const dy = (event.key === 'ArrowDown') - (event.key === 'ArrowUp');
+        if (!dx && !dy) return;
+        event.preventDefault();
+        if (x + dx >= 1 && x + dx <= width && y + dy >= 1 && y + dy <= height) {
+          grid.children[(y - 1 + dy) * width + x - 1 + dx].focus();
+        }
+      };
+      grid.append(cell);
+    }
+  }
+  menu.replaceChildren(button('Back to blocks', back, '‹  Table'), grid, size);
+  grid.firstChild.focus({ preventScroll: true });
+  placePopup(menu, anchor.getBoundingClientRect());
+}
+
 function textOffset(node, container, offset) {
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -266,18 +313,23 @@ export function attachVisualBlocks(nodes, preview) {
     controls.className = 'visual-block-controls';
     const menu = popup('visual-block-menu', 'Block actions');
     function openMenu(anchor, options) {
-      if (menu.matches(':popover-open')) return menu.hidePopover();
       menu.replaceChildren(...options.map(([label, action, disabled]) => {
         const control = button(label, action);
         control.disabled = Boolean(disabled);
         return control;
       }));
-      menu.showPopover();
+      if (!menu.matches(':popover-open')) menu.showPopover();
       placePopup(menu, anchor.getBoundingClientRect());
       menu.querySelector('button:not(:disabled)')?.focus();
     }
-    const add = button('Add block below', () => openMenu(add,
-      blockTypes.map(([label, make]) => [label, () => insert(block, make)])), '+');
+    function addMenu(replace) {
+      const options = blockTypes.map(([label, make]) => [label, () => insert(block, make, replace)]);
+      options.push(['Table', () => showTablePicker(menu, add,
+        (rows, columns) => insert(block, text => tableLatex(rows, columns, text), replace),
+        () => addMenu(replace))]);
+      openMenu(add, options);
+    }
+    const add = button('Add block below', () => addMenu(false), '+');
     const grip = button('Move block', () => {
       const index = ranges.indexOf(block);
       openMenu(grip, [
@@ -326,7 +378,7 @@ export function attachVisualBlocks(nodes, preview) {
       }
       if (event.key !== '/' || block.kind !== 'paragraph' || node.textContent.trim()) return;
       event.preventDefault();
-      openMenu(add, blockTypes.map(([label, make]) => [label, () => insert(block, make, true)]));
+      addMenu(true);
     };
     controls.append(add, grip);
     row.append(controls, menu);
