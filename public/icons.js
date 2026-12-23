@@ -1,4 +1,10 @@
 ﻿const paths = {
+  'edit': '<path d="m4 20 4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16Zm10-13 3 3"/>',
+  'trash': '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>',
+  'save': '<path d="M4 3h13l3 3v15H4Zm4 0v6h8V3M8 21v-8h8v8"/>',
+  'undo': '<path d="m9 7-5 5 5 5M4 12h10a5 5 0 0 1 5 5"/>',
+  'redo': '<path d="m15 7 5 5-5 5m5-5H10a5 5 0 0 0-5 5"/>',
+  'layout': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
   'folder': '<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   'folder-open': '<path d="M3 18V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1M3 18l3-7h15l-3 7H3Z"/>',
   'folder-plus': '<path d="M12 19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3m-8 6h8m-4-4v8"/>',

@@ -27,6 +27,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .menu-trigger { padding: 5px 8px; border-radius: 4px; }
 .menu { position: absolute; top: 42px; min-width: 192px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 8px 24px #0005; padding: 4px; border-radius: 5px; }
 .menu button { display: flex; width: 100%; justify-content: space-between; gap: 20px; padding: 7px 9px; text-align: left; border-radius: 3px; }
+.menu-label { display: inline-flex; align-items: center; gap: 9px; }
 .menu kbd { font: inherit; }
 .project-title { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; pointer-events: none; }
 .border-button { margin-left: auto; border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; display: flex; align-items: center; gap: 7px; white-space: nowrap; }

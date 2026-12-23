@@ -1276,16 +1276,27 @@ function editHistory(command) {
 }
 const menus = {
   File: [
-    ['Open Folder?', openFolder], ['Close Folder', closeFolder],
-    ['New File?', () => newItem('file')], ['New Folder?', () => newItem('folder')],
-    ['Rename or Move Active File?', () => renameFile(active), null, () => !active],
-    ['Delete Active File?', () => deleteItem(active, 'file'), null, () => !active],
+    ['Open Folder', openFolder], ['Close Folder', closeFolder],
+    ['New File', () => newItem('file')], ['New Folder', () => newItem('folder')],
+    ['Rename or Move Active File', () => renameFile(active), null, () => !active],
+    ['Delete Active File', () => deleteItem(active, 'file'), null, () => !active],
     ['Save File', saveFile, 'Ctrl+S', () => !active]
   ],
   Edit: [['Undo', () => editHistory('undo')], ['Redo', () => editHistory('redo')], ['Find…', showFind, 'Ctrl+F']],
   View: [['Source + PDF', () => setLayout('pdf')], ['Source + Visual', () => setLayout('visual')], ['All three views', () => setLayout('three')], ['Toggle Explorer', toggleSidebar], ['Compiler Output', () => toggleLogs()], ['Fit PDF to Width', () => $('fit').click(), null, () => pdfPane.hidden], ['Settings…', settings]],
   LaTeX: [['Recompile', compile, 'Ctrl+Enter'], ['Set Active File as Main', setMain], ['Download PDF', () => { if (pdfUrl) $('download').click(); }]]
 };
+const menuIcons = {
+  'Open Folder': 'folder-open', 'Close Folder': 'folder', 'New File': 'file-plus', 'New Folder': 'folder-plus',
+  'Rename or Move Active File': 'edit', 'Rename or Move': 'edit', 'Delete Active File': 'trash', 'Delete': 'trash',
+  'Save File': 'save', 'Undo': 'undo', 'Redo': 'redo', 'Find\u2026': 'search',
+  'Source + PDF': 'layout', 'Source + Visual': 'layout', 'All three views': 'layout',
+  'Toggle Explorer': 'files', 'Compiler Output': 'terminal', 'Fit PDF to Width': 'maximize',
+  'Settings\u2026': 'settings', 'Recompile': 'play', 'Set Active File as Main': 'file', 'Download PDF': 'download'
+};
+function menuLabel(label) {
+  return '<span class="menu-label">' + icon(menuIcons[label] || 'file') + '<span>' + escape(label) + '</span></span>';
+}
 let rowMenu;
 let rowTrigger;
 function closeRowMenu(restoreFocus = false) {
@@ -1307,12 +1318,12 @@ function showRowMenu(trigger, x, y) {
   rowMenu = document.createElement('div');
   rowMenu.className = 'menu row-menu';
   const actions = kind === 'folder'
-    ? [['New File?', () => newItem('file', path)], ['New Folder?', () => newItem('folder', path)]]
-    : [['Rename or Move?', () => renameFile(path)]];
-  actions.push(['Delete?', () => deleteItem(path, kind)]);
+    ? [['New File', () => newItem('file', path)], ['New Folder', () => newItem('folder', path)]]
+    : [['Rename or Move', () => renameFile(path)]];
+  actions.push(['Delete', () => deleteItem(path, kind)]);
   for (const [label, action] of actions) {
     const button = document.createElement('button');
-    button.textContent = label;
+    button.innerHTML = menuLabel(label);
     button.onclick = () => { closeRowMenu(true); action(); };
     rowMenu.append(button);
   }
@@ -1351,7 +1362,7 @@ for (const [name, options] of Object.entries(menus)) {
     menu.style.left = Math.min(button.getBoundingClientRect().left, window.innerWidth - 220) + 'px';
     for (const [label, action, shortcut, disabled] of options) {
       const item = document.createElement('button');
-      item.innerHTML = escape(label) + (shortcut ? '<kbd>' + escape(shortcut) + '</kbd>' : '');
+      item.innerHTML = menuLabel(label) + (shortcut ? '<kbd>' + escape(shortcut) + '</kbd>' : '');
       item.disabled = disabled?.() ?? false;
       item.onclick = () => { closeMenus(); action(); };
       menu.append(item);
