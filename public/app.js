@@ -1,6 +1,7 @@
 import { icon, hydrateIcons } from './icons.js';
 import { renderVisualDocument } from './visual-preview.js';
 import { focusVisualSource, installVisualFormatting } from './visual-editing.js';
+import { installReferences } from './references.js';
 
 const $ = id => document.getElementById(id);
 const code = $('code');
@@ -11,6 +12,24 @@ const visualPane = document.querySelector('.visual-pane');
 const pdfPane = document.querySelector('.preview-pane');
 const visualDocument = $('visual-document');
 const hideVisualFormatting = installVisualFormatting(visualDocument);
+const references = installReferences({
+  replaceSource: replaceVisualSource,
+  saveFile,
+  resolveFile(value) {
+    const parts = value.trim().replace(/\\/g, '/').split('/');
+    const relative = parentPath(active).split('/').filter(Boolean);
+    if (!parts[0] || value.includes(':')) return null;
+    for (const part of parts) {
+      if (part === '..') {
+        if (!relative.length) return null;
+        relative.pop();
+      } else if (part && part !== '.') relative.push(part);
+    }
+    const path = relative.join('/');
+    return files.has(path) ? path : null;
+  },
+  openFile
+});
 let visualImageUrls = new Map();
 let equationEditorEvents;
 let undoTarget = code;
@@ -287,10 +306,15 @@ function refreshEditor() {
 function renderVisual() {
   equationEditorEvents?.abort();
   hideVisualFormatting();
-  const supported = !visualPane.hidden && active && /\.tex$/i.test(active) && !code.readOnly;
+  const canPreview = !visualPane.hidden && active && !code.readOnly;
+  const bibliography = canPreview && /\.bib$/i.test(active);
+  const supported = canPreview && /\.tex$/i.test(active);
   const nextImageUrls = new Map();
-  $('visual-file').textContent = supported ? filename(active) : '';
-  $('visual-note').hidden = Boolean(supported);
+  $('visual-file').textContent = supported || bibliography ? filename(active) : '';
+  $('visual-note').hidden = Boolean(supported || bibliography);
+  visualPane.classList.toggle('bibliography', Boolean(bibliography));
+  references.show(bibliography ? active : null, bibliography ? code.value : '');
+  references.setSaveEnabled(bibliography && (!directory || drafts.has(active)));
   visualDocument.replaceChildren(...(supported ? renderVisualDocument(code.value, {
     files, path: active, entry: entry ?? '', loadPdf: loadPdfLibrary,
     imageUrl(path, contents, type) {
@@ -762,6 +786,7 @@ async function saveFile() {
     showStatus('Could not save ' + filename(path) + '. ' + error.message, 'warning', 'warn');
   } finally {
     fileOperation = false;
+    references.setSaveEnabled(!directory || drafts.has(active));
   }
 }
 
@@ -1490,7 +1515,7 @@ code.addEventListener('keydown', event => {
   }
 });
 document.addEventListener('keydown', event => {
-  if (!workspaceOpen || changingFolder || dialog.open) return;
+  if (!workspaceOpen || changingFolder || document.querySelector('dialog[open]')) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveFile(); }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') { event.preventDefault(); showFind(); }
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); compile(); }

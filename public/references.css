@@ -1,0 +1,70 @@
+﻿.visual-pane.bibliography .visual-scroll { background: var(--bg); }
+#references-preview {
+  --surface: #1c1c1c;
+  --border: #222;
+  --text-1: #fff;
+  --text-2: #fff;
+  --focus: #fff;
+  --font: Inter, system-ui, sans-serif;
+  --mono: "JetBrains Mono", monospace;
+  --transition: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  container-type: inline-size;
+}
+.references-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 24px; }
+.references-header h3 { margin: 0; font-size: 19px; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.references-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#references-preview .btn { padding: 7px 16px; border: 1px solid var(--border); border-radius: 5px; font: 13px var(--font); transition: border-color var(--transition); }
+#references-preview .btn:hover:not(:disabled) { border-color: var(--text-2); }
+#references-preview .btn:disabled { opacity: .45; }
+.references-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 4px 0 32px; }
+.references-tools input, .references-tools select { min-width: 0; border: 0; border-radius: 6px; padding: 11px 14px; font: 13px var(--font); color: var(--text-1); background: var(--surface); }
+.references-tools input { flex: 1 1 240px; }
+.references-tools select { flex: 0 1 180px; cursor: pointer; }
+.references-tools input:focus-visible, .references-tools select:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+#references-warning { padding: 14px 16px; margin-bottom: 24px; border-left: 2px solid var(--text-2); background: var(--surface); font-size: 13px; line-height: 1.7; }
+/* Keep each property on its own row, with names flowing horizontally. */
+.references-tree-tools { display: flex; gap: 8px; margin: -12px 0 18px; }
+#references-preview .references-tree-tools .btn { font-size: 11px; padding: 5px 9px; }
+#references-tree { border-top: 1px solid var(--border); }
+.reference-entry { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.reference-entry summary { cursor: pointer; list-style: none; transition: background-color var(--transition); }
+.reference-entry summary::-webkit-details-marker { display: none; }
+.reference-entry summary::before { content: ''; display: inline-block; width: 6px; height: 6px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); flex-shrink: 0; margin: 0 5px 0 2px; opacity: .6; }
+.reference-entry details[open] > summary::before, .reference-entry[open] > summary::before { transform: rotate(45deg); }
+.reference-entry > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 7px 10px; border-radius: 5px; }
+.reference-entry summary:hover { background: var(--surface); }
+.reference-entry summary:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+.reference-key { font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+.reference-edit { flex-shrink: 0; }
+.reference-tag { display: inline-block; padding: 3px 7px; border-radius: 4px; font: 11px/1.4 var(--mono); background: #222; overflow-wrap: anywhere; }
+.reference-meta { font: 11px/1.6 var(--font); opacity: .5; }
+.reference-entry > summary > .reference-meta { margin-left: auto; }
+.reference-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 24px; margin: 6px 10px 4px 15px; padding: 2px 0 2px 18px; border-left: 1px solid var(--border); }
+.reference-field { min-width: 0; display: grid; grid-template-columns: 80px minmax(0, 1fr); align-content: start; gap: 10px; padding: 3px 0; line-height: 1.8; }
+.reference-field-wide, .reference-collection { grid-column: 1 / -1; }
+.reference-field dt { font: 12px/1.8 var(--mono); opacity: .6; overflow-wrap: anywhere; }
+.reference-field dd { min-width: 0; margin: 0; font: 13px/1.8 var(--font); overflow-wrap: anywhere; }
+.reference-field a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.reference-field a:hover { text-decoration-color: currentColor; }
+.reference-field details > summary { display: flex; align-items: center; gap: 8px; width: fit-content; padding: 1px 6px 1px 0; border-radius: 4px; }
+.reference-values { display: flex; flex-wrap: wrap; gap: 2px 28px; margin: 2px 0 0; padding-left: 20px; }
+.reference-values li { max-width: 100%; padding: 0 4px 0 0; }
+.reference-values li::marker { font: 10px var(--mono); color: var(--text-2); }
+.reference-keywords { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.references-empty { padding: 48px 24px; text-align: center; }
+.references-empty h3 { margin: 0; font-weight: 400; font-size: 18px; }
+.references-empty p { margin-top: 12px; font-size: 13px; opacity: .6; line-height: 1.7; }
+@container (max-width: 370px) {
+  .reference-fields { grid-template-columns: minmax(0, 1fr); padding-left: 12px; margin-left: 14px; }
+  .reference-field { grid-template-columns: 70px minmax(0, 1fr); gap: 8px; }
+  .reference-entry > summary > .reference-meta { margin-left: 0; }
+}
+
+#reference-dialog { width: min(640px, 94vw); }
+.reference-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#reference-dialog label { display: grid; }
+.reference-property { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; gap: 8px; align-items: start; margin: 8px 0; }
+.reference-property input[readonly] { border-color: transparent; color: #b2b2b2; }
+.reference-property textarea { min-width: 0; min-height: 30px; resize: vertical; background: var(--bg); color: inherit; font: inherit; border: 1px solid var(--line); padding: 5px 8px; }
+.reference-property button, #reference-add-property { padding: 6px 8px; }
+#reference-error { color: #ffb5ae; }

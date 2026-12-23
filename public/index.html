@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#111">
 <title>Typeset — LaTeX Workspace</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/references.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -82,8 +83,27 @@
         <span id="visual-file"></span>
       </div>
       <div class="visual-scroll scroll-area">
-        <p class="visual-note" id="visual-note" hidden>Open a .tex file to preview it.</p>
+        <p class="visual-note" id="visual-note" hidden>Open a .tex or .bib file to preview it.</p>
         <article id="visual-document"></article>
+        <section id="references-preview" aria-label="Bibliography preview" hidden>
+          <header class="references-header">
+            <h3 id="references-file"></h3>
+            <div class="references-actions">
+              <button class="btn" id="references-add" type="button">Add reference</button>
+              <button class="btn" id="references-save" type="button">Save changes</button>
+            </div>
+          </header>
+          <div class="references-tools">
+            <input id="references-search" type="search" placeholder="Search titles, authors, keywords…" aria-label="Search references">
+            <select id="references-type" aria-label="Filter by reference type"><option value="">All types</option></select>
+          </div>
+          <div class="references-tree-tools" role="group" aria-label="Expand or collapse reference properties">
+            <button class="btn" id="references-expand" type="button">Expand all</button>
+            <button class="btn" id="references-collapse" type="button">Collapse all</button>
+          </div>
+          <p id="references-warning" role="status" hidden></p>
+          <div id="references-tree" aria-label="BibTeX structure"></div>
+        </section>
       </div>
     </section>
     <section class="preview-pane" aria-label="PDF preview">
@@ -105,5 +125,22 @@
 <footer id="status-bar" class="status" hidden><div><span><i data-icon="branch"></i> main</span><button id="status-errors" title="Compiler output"><i data-icon="circle-x"></i><span id="error-count">0</span><i data-icon="warning"></i><span id="warning-count">0</span></button></div><div><span id="compile-status" role="status"><i data-icon="circle-check"></i> Ready</span><span id="position">Ln 1, Col 1</span><span class="encoding">UTF-8</span><span id="file-language"></span></div></footer>
 <input id="folder-input" type="file" webkitdirectory multiple hidden>
 <dialog id="dialog" aria-labelledby="dialog-title"><form><h2 id="dialog-title"></h2><div id="dialog-content"></div><p id="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" id="dialog-cancel">Cancel</button><button type="submit" id="dialog-confirm" class="outline-button">Done</button></div></form></dialog>
+<dialog id="reference-dialog" aria-labelledby="reference-dialog-title">
+  <form>
+    <h2 id="reference-dialog-title"></h2>
+    <div class="reference-identity">
+      <label>Citation key <input name="key" type="text" required></label>
+      <label>Type <input name="type" type="text" list="reference-types" required></label>
+      <datalist id="reference-types"></datalist>
+    </div>
+    <div id="reference-properties"></div>
+    <button class="outline-button" id="reference-add-property" type="button">Add property</button>
+    <p id="reference-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="reference-cancel" type="button">Cancel</button>
+      <button type="submit" class="outline-button">Apply</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
