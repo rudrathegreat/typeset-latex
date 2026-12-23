@@ -39,6 +39,7 @@ const copyKey = 'imported-copy';
 const folderAccess = { mode: 'readwrite' };
 const textFile = path => /\.(?:tex|sty|cls|clo|bib|bst|txt|md|cfg|def|fd|ltx|ldf|bbx|cbx|dbx|lbx|enc|map|fontspec|csv|tsv)$/i.test(path);
 const latexSource = path => /\.(?:tex|cls|sty|ltx|def|cfg)$/i.test(path);
+const bibliographySource = path => /\.bib$/i.test(path);
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const filename = path => path.split('/').at(-1);
 const fileMark = path => path.endsWith('.tex') ? '<i class="tex-icon">T<span>ₑ</span>X</i>' : icon('file');
@@ -294,7 +295,7 @@ function refreshEditor() {
   code.readOnly = typeof content !== 'string';
   code.value = typeof content === 'string' ? content : active ? 'Binary asset: ' + active : '';
   $('file-language').textContent = !active ? '' : code.readOnly ? 'Binary'
-    : latexSource(active) ? 'LaTeX' : /\.bib$/i.test(active) ? 'BibTeX' : 'Plain text';
+    : latexSource(active) ? 'LaTeX' : bibliographySource(active) ? 'BibTeX' : 'Plain text';
   code.setSelectionRange(0, 0);
   code.scrollTop = code.scrollLeft = 0;
   renderTree();
@@ -307,7 +308,7 @@ function renderVisual() {
   equationEditorEvents?.abort();
   hideVisualFormatting();
   const canPreview = !visualPane.hidden && active && !code.readOnly;
-  const bibliography = canPreview && /\.bib$/i.test(active);
+  const bibliography = canPreview && bibliographySource(active);
   const supported = canPreview && /\.tex$/i.test(active);
   const nextImageUrls = new Map();
   $('visual-file').textContent = supported || bibliography ? filename(active) : '';

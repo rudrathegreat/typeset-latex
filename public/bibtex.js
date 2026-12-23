@@ -1,4 +1,17 @@
 ﻿// Adapted from the Pulsar Wiki bibliography parser.
+const entryType = /[a-z][\w.:-]*/iy;
+const fieldName = /[\w.:-]+/y;
+
+export function isEntryType(value) {
+  entryType.lastIndex = 0;
+  return entryType.exec(value)?.[0] === value && !/^(?:comment|string|preamble)$/i.test(value);
+}
+
+export function isFieldName(value) {
+  fieldName.lastIndex = 0;
+  return fieldName.exec(value)?.[0] === value;
+}
+
 export function parse(source, { locations = false } = {}) {
   let i = 0;
   let valueEnd = 0;
@@ -7,7 +20,7 @@ export function parse(source, { locations = false } = {}) {
   const skip = () => {
     while (i < source.length) {
       if (/\s/.test(source[i])) i++;
-      else if (source[i] === '%') { while (i < source.length && source[i] !== '\n') i++; }
+      else if (source[i] === '%') { while (i < source.length && !/[\r\n]/.test(source[i])) i++; }
       else break;
     }
   };
@@ -15,8 +28,14 @@ export function parse(source, { locations = false } = {}) {
     i++;
     const start = i;
     let depth = 1;
+    let braces = 0;
     while (i < source.length) {
       if (source[i] === '\\') { i += 2; continue; }
+      if (open === '(') {
+        if (source[i] === '{') braces++;
+        if (source[i] === '}') braces--;
+        if (braces > 0) { i++; continue; }
+      }
       if (open !== close && source[i] === open) depth++;
       if (source[i] === close && --depth === 0) return source.slice(start, i++);
       i++;
@@ -59,7 +78,8 @@ export function parse(source, { locations = false } = {}) {
     skip();
     if (source[i] !== '@') { i++; continue; }
     const start = i++;
-    const type = /^[a-z]+/i.exec(source.slice(i));
+    entryType.lastIndex = i;
+    const type = entryType.exec(source);
     if (!type) continue;
     const typeStart = i;
     i += type[0].length;
@@ -80,11 +100,14 @@ export function parse(source, { locations = false } = {}) {
       }
       if (kind !== 'string') {
         const keyStart = i;
-        while (i < source.length && ![',', close].includes(source[i])) i++;
-        entry.key = source.slice(keyStart, i).trim();
+        while (i < source.length && !/[\s,%]/.test(source[i]) && source[i] !== close) i++;
+        entry.key = source.slice(keyStart, i);
         if (!entry.key) throw new Error('Missing citation key');
+        const keyEnd = i;
+        skip();
+        if (source[i] !== ',' && source[i] !== close) throw new Error('Expected a comma after the citation key');
         if (locations) {
-          entry.keyRange = { start: keyStart, end: keyStart + entry.key.length };
+          entry.keyRange = { start: keyStart, end: keyEnd };
           entry.keyComma = source[i] === ',' ? i : null;
         }
         if (source[i] === ',') i++;
@@ -93,7 +116,8 @@ export function parse(source, { locations = false } = {}) {
         skip();
         if (source[i] === close) break;
         const fieldStart = i;
-        const name = /^[\w:-]+/.exec(source.slice(i));
+        fieldName.lastIndex = i;
+        const name = fieldName.exec(source);
         if (!name) throw new Error('Expected a field name');
         i += name[0].length; skip();
         if (source[i++] !== '=') throw new Error('Expected =');
@@ -112,9 +136,10 @@ export function parse(source, { locations = false } = {}) {
       if (kind === 'string') Object.assign(macros, entry.fields);
       else entries.push(entry);
     } catch (error) {
-      warnings.push(`Entry near line ${source.slice(0, start).split('\n').length}: ${error.message}.`);
+      const line = source.slice(0, start).split(/\r\n?|\n/).length;
+      warnings.push(`Entry near line ${line}: ${error.message}.`);
       // Recover at a new entry after an incomplete edit, never invent missing metadata.
-      const next = /(?:^|\n)\s*@\w+\s*[{(]/g;
+      const next = /(?:^|[\r\n])\s*@[a-z][\w.:-]*\s*[{(]/gi;
       next.lastIndex = start + 1;
       const match = next.exec(source);
       i = match ? match.index + match[0].indexOf('@') : source.length;

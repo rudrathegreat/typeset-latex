@@ -226,12 +226,12 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     const type = form.elements.type.value.trim();
     if (key !== entry?.key && (!key || /[\s,{}()#%="\\]/.test(key))) return showError('Enter a citation key without spaces or BibTeX punctuation.');
     if (key !== entry?.key && entries.some(item => item.key === key)) return showError('This citation key already exists.');
-    if (!/^[a-z]+$/i.test(type) || /^(comment|string|preamble)$/i.test(type)) return showError('Enter a reference type such as article, book, or misc.');
+    if (!BibTeX.isEntryType(type)) return showError('Enter a reference type such as article, book, or misc.');
     const properties = new Map();
     for (const row of rows.children) {
       const name = row.querySelector('input').value.trim().toLowerCase();
       const value = row.querySelector('textarea').value;
-      if (!/^[\w:-]+$/.test(name) || properties.has(name)) return showError('Enter a valid, unique name for each property.');
+      if (!BibTeX.isFieldName(name) || properties.has(name)) return showError('Enter a valid, unique name for each property.');
       if (entry || value.trim()) properties.set(name, value);
     }
 
