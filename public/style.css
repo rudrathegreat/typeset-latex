@@ -77,6 +77,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .tree-row span,.outline-row span { overflow: hidden; text-overflow: ellipsis; }
 .tree-item { display: flex; align-items: center; }
 .tree-item > .tree-row { flex: 1; min-width: 0; }
+.new-file-form input { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px; }
+.new-file-form .sidebar-note { margin: 0; padding-left: 0; }
+#file-tree > .new-file-form ~ .sidebar-note { display: none; }
 .row-actions { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-right: 3px; padding: 0; border-radius: 4px; color: #aaa; }
 .row-actions[aria-expanded="true"] { background: #ffffff10; color: var(--text); }
 .row-menu { position: fixed; z-index: 5; }

@@ -13,7 +13,7 @@ npm start
 
 Open http://localhost:3000 and choose **Open Folder** on the home page. You can open an existing project or start with an empty folder in a browser that supports opening folders with write access. The app looks for a document with a LaTeX preamble and prefers a root-level `main.tex`. To choose another entry point, open that file and use **LaTeX → Set Active File as Main**.
 
-Use the Explorer toolbar to create files and folders. Enter a nested path to create any missing parent folders. Use the action button beside a file to rename, move, or delete it. To move a file, enter a project-relative path in an existing folder. Folder actions let you create items inside a folder or delete it when empty. Use **File → Close Folder** to return home.
+Use **New File** in the Explorer toolbar to edit the suggested filename directly in the sidebar. Include the extension you want, then press **Enter** to create the file and start typing in the editor. Press **Escape** to cancel. Use the action button beside a file to rename, move, or delete it. To move a file, enter a project-relative path in an existing folder. When creating a folder, enter a nested path to create any missing parent folders. Folder actions let you create items inside a folder or delete it when empty. Use **File → Close Folder** to return home.
 
 Typeset restores the open folder, editor tabs, main file, and drafts when you refresh. If your browser asks for folder access again, click **Resume Folder** to grant it. **File → Close Folder** returns you to the home page, where **Recent projects** lists your projects in the order you last opened them. Select a project to reopen it.
 

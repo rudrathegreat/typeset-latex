@@ -817,7 +817,7 @@ async function ensureUnused(folder, name) {
   throw new Error('A file or folder already exists at that path.');
 }
 
-async function createInProject(path, isFolder) {
+async function createFolderInProject(path) {
   const parents = [];
   for (let parent = parentPath(path); parent; parent = parentPath(parent)) {
     if (files.has(parent)) throw new Error('A file blocks the destination folder.');
@@ -840,8 +840,7 @@ async function createInProject(path, isFolder) {
       }
       const name = filename(path);
       await ensureUnused(folder, name);
-      if (isFolder) await folder.getDirectoryHandle(name, { create: true });
-      else await folder.getFileHandle(name, { create: true });
+      await folder.getDirectoryHandle(name, { create: true });
     } catch (error) {
       let cleanupFailed = false;
       for (const [containingFolder, name] of created.reverse()) {
@@ -884,32 +883,95 @@ function afterFileChange(previousEntry, message) {
   if (auto && entry && !pdfPane.hidden) autoTimer = setTimeout(compile, 1000);
 }
 
-function newItem(kind, parent = '') {
-  const folder = kind === 'folder';
-  const typePicker = folder ? '' : `<label for="file-extension">Default extension</label>
-    <select id="file-extension">
-      <option value=".tex">LaTeX (.tex)</option>
-      <option value=".bib">BibTeX (.bib)</option>
-      <option value=".txt">Plain text (.txt)</option>
-      <option value="">None</option>
-    </select>`;
-  const input = pathInput(parent ? parent + '/' : '', folder ? 'sections' : 'filename');
-  modal('New ' + kind, input + typePicker, async () => {
-    let path = enteredPath();
-    const name = filename(path);
-    if (!folder && name && !name.includes('.')) path += $('file-extension').value;
-    validateDestination(path);
-    await createInProject(path, folder);
-    const previousEntry = entry;
-    if (folder) folders.add(path);
-    else {
+function newFile(parent = '') {
+  if (!workspaceOpen || changingFolder || fileOperation || dialog.open) return;
+  const prefix = parent ? parent + '/' : '';
+  const existing = new Set([...files.keys(), ...folders].map(path => path.toLowerCase()));
+  let number = 1;
+  while (existing.has((prefix + 'Untitled-' + number + '.tex').toLowerCase())) number++;
+  const suggestedName = 'Untitled-' + number + '.tex';
+
+  reveal(prefix + suggestedName);
+  if ($('sidebar').hidden) toggleSidebar();
+  renderTree();
+
+  const tree = $('file-tree');
+  const folderRow = parent ? tree.querySelector('[data-folder="' + CSS.escape(parent) + '"]') : null;
+  const form = document.createElement('form');
+  form.className = 'new-file-form';
+  form.innerHTML = '<div class="tree-row">' + icon('file')
+    + '<input type="text" aria-label="New filename" aria-describedby="new-file-error" spellcheck="false" autocomplete="off"></div>'
+    + '<p id="new-file-error" class="sidebar-note" role="alert" hidden></p>';
+  form.style.paddingLeft = (22 + (parent ? parent.split('/').length * 15 : 0)) + 'px';
+  if (folderRow) folderRow.closest('.tree-item').after(form);
+  else tree.prepend(form);
+
+  const input = form.querySelector('input');
+  const errorMessage = form.querySelector('#new-file-error');
+  input.value = suggestedName;
+  input.focus();
+  input.select();
+
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    errorMessage.hidden = true;
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (fileOperation) return;
+    renderTree();
+    if (active && !code.readOnly) code.focus();
+    else $('new-file').focus();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (fileOperation || changingFolder || dialog.open) return;
+    const name = input.value.trim();
+    const path = prefix + name;
+    fileOperation = input.readOnly = true;
+    try {
+      if (!name || /[/\\]/.test(name)) throw new Error('Enter a filename with no folder path.');
+      validateDestination(path);
+      if (directory) {
+        const folder = await directoryAt(parent);
+        await ensureUnused(folder, name);
+        await folder.getFileHandle(name, { create: true });
+      }
+
+      const previousEntry = entry;
       files.set(path, '');
-      if (!entry && /\.tex$/i.test(path)) entry = path;
+      if (!entry && /\.tex$/i.test(name)) entry = path;
       active = path;
       tabs.push(path);
+      reveal(path);
+      afterFileChange(previousEntry, 'Created ' + name);
+      tree.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+      code.focus({ preventScroll: true });
+    } catch (error) {
+      if (input.isConnected) {
+        input.setAttribute('aria-invalid', 'true');
+        errorMessage.textContent = error.message;
+        errorMessage.hidden = false;
+        input.focus();
+      } else {
+        showStatus('Could not create file. ' + error.message, 'warning', 'warn');
+      }
+    } finally {
+      fileOperation = input.readOnly = false;
     }
+  });
+}
+
+function newFolder(parent = '') {
+  modal('New folder', pathInput(parent ? parent + '/' : '', 'sections'), async () => {
+    const path = enteredPath();
+    validateDestination(path);
+    await createFolderInProject(path);
+    folders.add(path);
     reveal(path);
-    afterFileChange(previousEntry, 'Created ' + filename(path));
+    afterFileChange(entry, 'Created ' + filename(path));
   }, 'Create');
 }
 
@@ -1277,7 +1339,7 @@ function editHistory(command) {
 const menus = {
   File: [
     ['Open Folder', openFolder], ['Close Folder', closeFolder],
-    ['New File', () => newItem('file')], ['New Folder', () => newItem('folder')],
+    ['New File', () => newFile()], ['New Folder', () => newFolder()],
     ['Rename or Move Active File', () => renameFile(active), null, () => !active],
     ['Delete Active File', () => deleteItem(active, 'file'), null, () => !active],
     ['Save File', saveFile, 'Ctrl+S', () => !active]
@@ -1318,7 +1380,7 @@ function showRowMenu(trigger, x, y) {
   rowMenu = document.createElement('div');
   rowMenu.className = 'menu row-menu';
   const actions = kind === 'folder'
-    ? [['New File', () => newItem('file', path)], ['New Folder', () => newItem('folder', path)]]
+    ? [['New File', () => newFile(path)], ['New Folder', () => newFolder(path)]]
     : [['Rename or Move', () => renameFile(path)]];
   actions.push(['Delete', () => deleteItem(path, kind)]);
   for (const [label, action] of actions) {
@@ -1445,8 +1507,8 @@ $('recent-list').onclick = event => {
   if (snapshot) openRecentProject(snapshot, button);
 };
 $('toggle-sidebar').onclick = toggleSidebar;
-$('new-file').onclick = () => newItem('file');
-$('new-folder').onclick = () => newItem('folder');
+$('new-file').onclick = () => newFile();
+$('new-folder').onclick = () => newFolder();
 $('project-toggle').onclick = () => { folderOpen = !folderOpen; renderTree(); };
 $('outline-toggle').onclick = () => {
   outlineOpen = !outlineOpen;
