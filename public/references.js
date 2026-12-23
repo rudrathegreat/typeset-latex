@@ -85,20 +85,21 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   const $ = id => document.getElementById(id);
   const preview = $('references-preview');
   const tree = $('references-tree');
+  const draftHost = $('references-draft');
+  const list = $('references-entries');
   const search = $('references-search');
   const filter = $('references-type');
   const warning = $('references-warning');
   const save = $('references-save');
   const dialog = $('reference-dialog');
-  const form = dialog.querySelector('form');
-  const rows = $('reference-properties');
-  const error = $('reference-error');
+  const template = $('reference-form-template');
+  const add = $('references-add');
   const expanded = new Set();
   const folded = new Set();
+  const drafts = new Map();
   let entries = [];
   let path = null;
   let source = '';
-  let editing;
   let returnFocus;
 
   $('reference-types').innerHTML = Object.entries(labels).map(([type, label]) => '<option value="' + type + '">' + label + '</option>').join('');
@@ -128,11 +129,16 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
 
   function render() {
     const query = search.value.trim().toLocaleLowerCase();
-    tree.innerHTML = entries.map((entry, index) => {
+    const draft = drafts.get(path);
+    if (draftHost.firstElementChild !== (draft ?? null)) {
+      draftHost.replaceChildren(...(draft ? [draft] : []));
+    }
+    const matches = entries.map((entry, index) => {
       if (filter.value && entry.type !== filter.value) return '';
       if (query && !BibTeX.text([entry.key, entry.type, ...Object.values(entry.fields)].join(' ')).toLocaleLowerCase().includes(query)) return '';
       return entryTree(entry, index);
-    }).join('') || `<div class="references-empty"><h3>${query || filter.value ? 'No matching references' : 'No entries'}</h3><p>${query || filter.value ? 'Try another search or reference type.' : 'Use Add reference to create an entry.'}</p></div>`;
+    }).join('');
+    list.innerHTML = matches || (draft ? '' : `<div class="references-empty"><h3>${query || filter.value ? 'No matching references' : 'No entries'}</h3><p>${query || filter.value ? 'Try another search or reference type.' : 'Use Add reference to create an entry.'}</p></div>`);
   }
 
   search.addEventListener('input', render);
@@ -147,6 +153,8 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   }, true);
 
   function foldAll(collapse) {
+    const draft = drafts.get(path);
+    if (draft) draft.open = !collapse;
     expanded.clear();
     folded.clear();
     entries.forEach((entry, index) => {
@@ -158,7 +166,7 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   $('references-expand').addEventListener('click', () => foldAll(false));
   $('references-collapse').addEventListener('click', () => foldAll(true));
 
-  function addProperty(name = '', value = '') {
+  function addProperty(rows, addButton, name = '', value = '') {
     const row = document.createElement('div');
     row.className = 'reference-property';
     row.innerHTML = `<input type="text" aria-label="Property name" placeholder="Property" value="${esc(name)}"${name ? ' readonly' : ''} required>
@@ -168,30 +176,105 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     row.querySelector('button').addEventListener('click', () => {
       const next = row.nextElementSibling ?? row.previousElementSibling;
       row.remove();
-      (next?.querySelector('textarea') ?? $('reference-add-property')).focus();
+      (next?.querySelector('textarea') ?? addButton).focus();
     });
     rows.append(row);
     return row.querySelector('input');
   }
 
-  function editEntry(index, button) {
+  function entryForm(index, finish) {
     const entry = entries[index];
-    editing = { entry, index, source, path };
-    returnFocus = button;
-    $('reference-dialog-title').textContent = entry ? 'Edit reference' : 'Add reference';
+    const form = template.content.firstElementChild.cloneNode(true);
+    const rows = form.querySelector('.reference-properties');
+    const addButton = form.querySelector('.reference-add-property');
+    const error = form.querySelector('.reference-error');
+    const editingPath = path;
+    const originalSource = source;
     form.elements.key.value = entry?.key ?? '';
     form.elements.type.value = entry?.type ?? 'article';
-    rows.replaceChildren();
-    error.hidden = true;
     const fields = entry?.fields ?? { title: '', author: '', year: '' };
-    for (const [name, value] of Object.entries(fields)) addProperty(name, fieldValue(name, value));
-    dialog.showModal();
-    form.elements.key.focus();
+    for (const [name, value] of Object.entries(fields)) addProperty(rows, addButton, name, fieldValue(name, value));
+    addButton.addEventListener('click', () => addProperty(rows, addButton).focus());
+    form.querySelector('.reference-cancel').addEventListener('click', () => finish(false));
+
+    function showError(message) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (editingPath !== path || preview.hidden || (entry && originalSource !== source)) {
+        showError('The bibliography changed. Reopen this reference to edit the latest version.');
+        return;
+      }
+      const key = form.elements.key.value.trim();
+      const type = form.elements.type.value.trim();
+      if (key !== entry?.key && (!key || /[\s,{}()#%="\\]/.test(key))) return showError('Enter a citation key without spaces or BibTeX punctuation.');
+      if (key !== entry?.key && entries.some(item => item.key === key)) return showError('This citation key already exists.');
+      if (!BibTeX.isEntryType(type)) return showError('Enter a reference type such as article, book, or misc.');
+      const properties = new Map();
+      for (const row of rows.children) {
+        const name = row.querySelector('input').value.trim().toLowerCase();
+        const value = row.querySelector('textarea').value;
+        if (!BibTeX.isFieldName(name) || properties.has(name)) return showError('Enter a valid, unique name for each property.');
+        properties.set(name, value);
+      }
+
+      let replacement;
+      if (entry) {
+        replacement = entryEdits(source, entry, key, type, properties);
+      } else {
+        const fields = [...properties].map(([name, value]) => '\n  ' + name + ' = ' + encodeValue(name, value) + ',').join('');
+        const separator = source ? (source.endsWith('\n\n') ? '' : source.endsWith('\n') ? '\n' : '\n\n') : '';
+        replacement = separator + '@' + type + '{' + key + ',' + fields + '\n}\n';
+        search.value = filter.value = '';
+      }
+      const savedIndex = entry ? index : entries.length;
+      expanded.add(String(savedIndex));
+      finish(true);
+      if (!entry || source.slice(entry.start, entry.end) !== replacement) {
+        replaceSource(entry?.start ?? source.length, entry?.end ?? source.length, replacement);
+      } else {
+        render();
+      }
+      returnFocus = tree.querySelector('[data-reference-edit="' + savedIndex + '"]') ?? add;
+      returnFocus.focus();
+    });
+    return form;
   }
 
-  $('references-add').addEventListener('click', event => editEntry(entries.length, event.currentTarget));
-  $('reference-add-property').addEventListener('click', () => addProperty().focus());
-  $('reference-cancel').addEventListener('click', () => dialog.close());
+  add.addEventListener('click', () => {
+    const draftPath = path;
+    let draft = drafts.get(draftPath);
+    if (!draft) {
+      draft = document.createElement('details');
+      draft.className = 'reference-entry reference-draft';
+      const summary = document.createElement('summary');
+      const form = entryForm(undefined, applied => {
+        drafts.delete(draftPath);
+        if (!applied) {
+          render();
+          add.focus();
+        }
+      });
+      form.id = 'reference-draft-form';
+      const key = form.elements.key;
+      key.setAttribute('form', form.id);
+      key.setAttribute('aria-label', 'Citation key');
+      key.placeholder = 'New reference';
+      key.classList.add('reference-key');
+      const keyLabel = key.closest('label');
+      summary.append(key);
+      keyLabel.remove();
+      draft.append(summary, form);
+      drafts.set(draftPath, draft);
+      render();
+    }
+    draft.open = true;
+    draft.querySelector('summary input').focus();
+  });
+
   dialog.addEventListener('close', () => {
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   });
@@ -200,7 +283,12 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     const button = event.target.closest('[data-reference-edit]');
     if (button) {
       event.preventDefault();
-      editEntry(Number(button.dataset.referenceEdit), button);
+      const form = entryForm(Number(button.dataset.referenceEdit), () => dialog.close());
+      dialog.querySelector('form')?.remove();
+      dialog.append(form);
+      returnFocus = button;
+      dialog.showModal();
+      form.elements.key.focus();
       return;
     }
     const link = event.target.closest('[data-reference-file]');
@@ -208,51 +296,6 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
       event.preventDefault();
       openFile(link.dataset.referenceFile, true);
     }
-  });
-
-  function showError(message) {
-    error.textContent = message;
-    error.hidden = false;
-  }
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const { entry, index } = editing;
-    if (editing.source !== source || editing.path !== path || preview.hidden) {
-      showError('The bibliography changed. Reopen this reference to edit the latest version.');
-      return;
-    }
-    const key = form.elements.key.value.trim();
-    const type = form.elements.type.value.trim();
-    if (key !== entry?.key && (!key || /[\s,{}()#%="\\]/.test(key))) return showError('Enter a citation key without spaces or BibTeX punctuation.');
-    if (key !== entry?.key && entries.some(item => item.key === key)) return showError('This citation key already exists.');
-    if (!BibTeX.isEntryType(type)) return showError('Enter a reference type such as article, book, or misc.');
-    const properties = new Map();
-    for (const row of rows.children) {
-      const name = row.querySelector('input').value.trim().toLowerCase();
-      const value = row.querySelector('textarea').value;
-      if (!BibTeX.isFieldName(name) || properties.has(name)) return showError('Enter a valid, unique name for each property.');
-      if (entry || value.trim()) properties.set(name, value);
-    }
-
-    let replacement;
-    if (entry) {
-      replacement = entryEdits(source, entry, key, type, properties);
-    } else {
-      const fields = [...properties].map(([name, value]) => '\n  ' + name + ' = ' + encodeValue(name, value) + ',').join('');
-      const separator = source ? (source.endsWith('\n\n') ? '' : source.endsWith('\n') ? '\n' : '\n\n') : '';
-      replacement = separator + '@' + type + '{' + key + ',' + fields + '\n}\n';
-      search.value = filter.value = '';
-    }
-    expanded.add(String(index));
-    dialog.close();
-    if (!entry || source.slice(entry.start, entry.end) !== replacement) {
-      replaceSource(entry?.start ?? source.length, entry?.end ?? source.length, replacement);
-    } else {
-      render();
-    }
-    returnFocus = tree.querySelector('[data-reference-edit="' + index + '"]') ?? $('references-add');
-    returnFocus.focus();
   });
 
   function show(nextPath, contents = '') {
@@ -266,7 +309,8 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     preview.hidden = !path;
     if (!path) {
       entries = [];
-      tree.replaceChildren();
+      draftHost.replaceChildren();
+      list.replaceChildren();
       return;
     }
     $('references-file').textContent = path.split('/').at(-1);

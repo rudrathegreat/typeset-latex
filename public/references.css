@@ -62,9 +62,26 @@
 
 #reference-dialog { width: min(640px, 94vw); }
 .reference-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-#reference-dialog label { display: grid; }
+.reference-form label { display: grid; gap: 7px; margin: 9px 0; }
+.reference-form input, .reference-form textarea, .reference-draft > summary input {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+.reference-draft > summary input { flex: 1 1 0; }
+.reference-draft .reference-form { margin: 6px 10px 4px 15px; padding-left: 18px; border-left: 1px solid var(--border); }
+.reference-draft .reference-identity { grid-template-columns: minmax(0, 1fr); }
+.reference-form input:focus-visible, .reference-form textarea:focus-visible, .reference-draft input:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .reference-property { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; gap: 8px; align-items: start; margin: 8px 0; }
 .reference-property input[readonly] { border-color: transparent; color: #b2b2b2; }
-.reference-property textarea { min-width: 0; min-height: 30px; resize: vertical; background: var(--bg); color: inherit; font: inherit; border: 1px solid var(--line); padding: 5px 8px; }
-.reference-property button, #reference-add-property { padding: 6px 8px; }
-#reference-error { color: #ffb5ae; }
+.reference-property textarea { min-height: 30px; resize: vertical; font: inherit; }
+.reference-property button, .reference-add-property { padding: 6px 8px; }
+.reference-error { color: #ffb5ae; }
+@container (max-width: 370px) {
+  .reference-draft .reference-form { margin-left: 12px; padding-left: 10px; }
+  .reference-draft .reference-property { grid-template-columns: minmax(5em, 1fr) minmax(0, 2fr) auto; gap: 5px; }
+}

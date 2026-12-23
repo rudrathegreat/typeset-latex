@@ -102,7 +102,10 @@
             <button class="btn" id="references-collapse" type="button">Collapse all</button>
           </div>
           <p id="references-warning" role="status" hidden></p>
-          <div id="references-tree" aria-label="BibTeX structure"></div>
+          <div id="references-tree" aria-label="BibTeX structure">
+            <div id="references-draft"></div>
+            <div id="references-entries"></div>
+          </div>
         </section>
       </div>
     </section>
@@ -126,21 +129,23 @@
 <input id="folder-input" type="file" webkitdirectory multiple hidden>
 <dialog id="dialog" aria-labelledby="dialog-title"><form><h2 id="dialog-title"></h2><div id="dialog-content"></div><p id="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" id="dialog-cancel">Cancel</button><button type="submit" id="dialog-confirm" class="outline-button">Done</button></div></form></dialog>
 <dialog id="reference-dialog" aria-labelledby="reference-dialog-title">
-  <form>
-    <h2 id="reference-dialog-title"></h2>
+  <h2 id="reference-dialog-title">Edit reference</h2>
+</dialog>
+<datalist id="reference-types"></datalist>
+<template id="reference-form-template">
+  <form class="reference-form">
     <div class="reference-identity">
       <label>Citation key <input name="key" type="text" required></label>
       <label>Type <input name="type" type="text" list="reference-types" required></label>
-      <datalist id="reference-types"></datalist>
     </div>
-    <div id="reference-properties"></div>
-    <button class="outline-button" id="reference-add-property" type="button">Add property</button>
-    <p id="reference-error" role="alert" hidden></p>
+    <div class="reference-properties"></div>
+    <button class="outline-button reference-add-property" type="button">Add property</button>
+    <p class="reference-error" role="alert" hidden></p>
     <div class="dialog-actions">
-      <button id="reference-cancel" type="button">Cancel</button>
+      <button class="reference-cancel" type="button">Cancel</button>
       <button type="submit" class="outline-button">Apply</button>
     </div>
   </form>
-</dialog>
+</template>
 </body>
 </html>
