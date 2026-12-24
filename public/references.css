@@ -61,7 +61,7 @@
   .reference-entry > summary > .reference-meta { margin-left: 0; }
 }
 
-.reference-form :is(input, textarea), .reference-draft > summary :is(input, select) {
+.reference-form :is(input, textarea), .reference-draft > summary input, .reference-type-trigger {
   width: 100%;
   min-width: 0;
   background: #222;
@@ -73,11 +73,37 @@
 }
 .reference-draft > summary { flex-wrap: nowrap; }
 .reference-draft > summary input { flex: 1 1 0; }
-.reference-draft > summary select { width: auto; max-width: 50%; font: inherit; cursor: pointer; }
+.reference-type-picker { display: grid; align-self: stretch; min-width: 0; max-width: 50%; }
+.reference-type-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: 13px/1.6 var(--font); text-align: left; }
+.reference-type-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reference-type-trigger::after { content: ''; flex: none; width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: translateY(-2px) rotate(45deg); }
+.reference-type-trigger[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+.reference-type-options {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  justify-self: end;
+  width: max-content;
+  max-width: min(280px, 100%);
+  max-height: min(260px, 45dvh);
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #222;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reference-type-options [role="option"] { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; border-radius: 4px; cursor: pointer; overflow-wrap: anywhere; }
+.reference-type-options [role="option"]::after { content: ''; width: 8px; flex: none; }
+.reference-type-options [aria-selected="true"]::after { content: '✓'; }
+.reference-type-options [data-active], .reference-type-options [role="option"]:hover { background: #383838; }
 .reference-draft .reference-form { margin: 6px 10px 4px 15px; padding-left: 18px; border-left: 1px solid var(--border); }
-.reference-draft :is(input, textarea, select):focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
+.reference-draft :is(input, textarea, .reference-type-trigger):focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .reference-property { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; gap: 8px; align-items: start; margin: 8px 0; }
-.reference-form .reference-property input { color: #b2b2b2; }
+.reference-form .reference-property input { background: transparent; color: #b2b2b2; }
+.reference-form .reference-property input:hover { outline: 1px solid var(--line); outline-offset: -1px; }
+.reference-form .reference-property input:focus { outline: 1px solid currentColor; outline-offset: -1px; }
 .reference-property textarea { min-height: 30px; resize: vertical; font: inherit; }
 .reference-property button, .reference-add-property { padding: 6px 8px; }
 .reference-error { color: #ffb5ae; }

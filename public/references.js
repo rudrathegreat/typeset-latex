@@ -81,6 +81,86 @@ function fieldLink(key, value, entry) {
   return '';
 }
 
+function setupTypePicker(trigger, menu, types, initialType) {
+  const options = types.map((type, index) => {
+    const option = document.createElement('div');
+    option.id = menu.id + '-' + index;
+    option.setAttribute('role', 'option');
+    option.textContent = Object.hasOwn(labels, type) ? `${labels[type]} (${type})` : type;
+    option.addEventListener('click', () => choose(index));
+    return option;
+  });
+  menu.replaceChildren(...options);
+  let selected = types.indexOf(initialType);
+  let active = selected;
+
+  function updateSelection(index) {
+    selected = index;
+    trigger.value = types[index];
+    trigger.firstElementChild.textContent = options[index].textContent;
+    trigger.setAttribute('aria-label', 'Reference type: ' + options[index].textContent);
+    options.forEach((option, position) => option.setAttribute('aria-selected', String(position === index)));
+  }
+
+  function setActive(index) {
+    options[active].removeAttribute('data-active');
+    active = index;
+    const option = options[active];
+    option.setAttribute('data-active', '');
+    trigger.setAttribute('aria-activedescendant', option.id);
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < menu.scrollTop) menu.scrollTop = top;
+    else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
+  }
+
+  function choose(index) {
+    updateSelection(index);
+    menu.hidePopover();
+    trigger.focus();
+  }
+
+  updateSelection(selected);
+  menu.addEventListener('mousedown', event => {
+    if (event.target.closest('[role="option"]')) event.preventDefault();
+  });
+  menu.addEventListener('beforetoggle', event => {
+    const opening = event.newState === 'open';
+    trigger.setAttribute('aria-expanded', String(opening));
+    if (opening) {
+      setActive(selected);
+    } else {
+      options[active].removeAttribute('data-active');
+      trigger.removeAttribute('aria-activedescendant');
+    }
+  });
+  menu.addEventListener('toggle', event => {
+    if (event.newState === 'open') setActive(active);
+  });
+  trigger.addEventListener('keydown', event => {
+    const open = menu.matches(':popover-open');
+    if (!open) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        trigger.click();
+      }
+      return;
+    }
+
+    switch (event.key) {
+      case 'ArrowDown': setActive(Math.min(active + 1, options.length - 1)); break;
+      case 'ArrowUp': setActive(Math.max(active - 1, 0)); break;
+      case 'Home': setActive(0); break;
+      case 'End': setActive(options.length - 1); break;
+      case 'Enter':
+      case ' ': choose(active); break;
+      case 'Tab': menu.hidePopover(); return;
+      default: return;
+    }
+    event.preventDefault();
+  });
+}
+
 export function installReferences({ replaceSource, saveFile, resolveFile, openFile }) {
   const $ = id => document.getElementById(id);
   const preview = $('references-preview');
@@ -125,6 +205,7 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   }
 
   function render() {
+    preview.querySelector('.reference-type-options:popover-open')?.hidePopover();
     const query = search.value.trim().toLocaleLowerCase();
     const draft = drafts.get(path);
     const inlineIndex = draft?.source === source ? draft?.index : undefined;
@@ -194,11 +275,8 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     const originalSource = source;
     form.elements.key.value = entry?.key ?? '';
     const types = [...new Set([...Object.keys(labels), ...entries.map(item => item.type)])].sort();
-    form.elements.type.replaceChildren(...types.map(type => {
-      const label = Object.hasOwn(labels, type) ? `${labels[type]} (${type})` : type;
-      return new Option(label, type);
-    }));
-    form.elements.type.value = entry?.type ?? 'article';
+    const typeTrigger = form.querySelector('.reference-type-trigger');
+    setupTypePicker(typeTrigger, form.querySelector('.reference-type-options'), types, entry?.type ?? 'article');
     const fields = entry?.fields ?? { title: '', author: '', year: '' };
     for (const [name, value] of Object.entries(fields)) addProperty(rows, addButton, name, fieldValue(name, value));
     addButton.addEventListener('click', () => addProperty(rows, addButton).focus());
@@ -216,7 +294,7 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
         return;
       }
       const key = form.elements.key.value.trim();
-      const type = form.elements.type.value;
+      const type = typeTrigger.value;
       if (key !== entry?.key && (!key || /[\s,{}()#%="\\]/.test(key))) return showError('Enter a citation key without spaces or BibTeX punctuation.');
       if (key !== entry?.key && entries.some(item => item.key === key)) return showError('This citation key already exists.');
       if (!BibTeX.isEntryType(type)) return showError('Select a reference type.');
@@ -270,10 +348,8 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
       });
       form.id = 'reference-draft-form';
       const identity = form.querySelector('.reference-identity');
-      for (const control of [...identity.children]) {
-        control.setAttribute('form', form.id);
-        summary.append(control);
-      }
+      form.elements.key.setAttribute('form', form.id);
+      summary.append(...identity.children);
       identity.remove();
       card.append(summary, form);
       draft = { card, index, source };
@@ -301,6 +377,7 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   });
 
   function show(nextPath, contents = '') {
+    if (!nextPath) preview.querySelector('.reference-type-options:popover-open')?.hidePopover();
     if (nextPath && path !== nextPath) {
       expanded.clear();
       folded.clear();

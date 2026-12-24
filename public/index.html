@@ -132,7 +132,10 @@
   <form class="reference-form">
     <div class="reference-identity">
       <input name="key" type="text" class="reference-key" aria-label="Citation key" placeholder="New reference" required>
-      <select name="type" aria-label="Reference type" required></select>
+      <div class="reference-type-picker">
+        <button type="button" class="reference-type-trigger" role="combobox" aria-label="Reference type" aria-expanded="false" aria-controls="reference-type-options" popovertarget="reference-type-options"><span></span></button>
+        <div id="reference-type-options" class="reference-type-options" role="listbox" aria-label="Reference type" popover></div>
+      </div>
     </div>
     <div class="reference-properties"></div>
     <button class="outline-button reference-add-property" type="button">Add property</button>
