@@ -91,7 +91,6 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   const filter = $('references-type');
   const warning = $('references-warning');
   const save = $('references-save');
-  const dialog = $('reference-dialog');
   const template = $('reference-form-template');
   const add = $('references-add');
   const expanded = new Set();
@@ -100,7 +99,6 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   let entries = [];
   let path = null;
   let source = '';
-  let returnFocus;
 
   $('reference-types').innerHTML = Object.entries(labels).map(([type, label]) => '<option value="' + type + '">' + label + '</option>').join('');
   save.addEventListener('click', saveFile);
@@ -124,21 +122,26 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
         : url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${display}</a>` : display;
       return `<div class="reference-field${wide}"><dt>${esc(key)}</dt><dd>${link}</dd></div>`;
     }).join('');
-    return `<details class="reference-entry" data-path="${index}"${expanded.has(String(index)) ? ' open' : ''}><summary><span class="reference-key">${esc(entry.key)}</span>${tag(entry.type)}<span class="reference-meta">${Object.keys(entry.fields).length} properties</span><button class="btn reference-edit" type="button" data-reference-edit="${index}" aria-label="Edit ${esc(entry.key)}">Edit</button></summary><dl class="reference-fields">${fields}</dl></details>`;
+    return `<details class="reference-entry" data-path="${index}"${expanded.has(String(index)) ? ' open' : ''}><summary><span class="reference-key">${esc(entry.key)}</span>${tag(entry.type)}<span class="reference-meta">${Object.keys(entry.fields).length} properties</span><button class="btn reference-edit" type="button" data-reference-edit="${index}" aria-label="Edit ${esc(entry.key)}"${drafts.has(path) ? ' disabled' : ''}>Edit</button></summary><dl class="reference-fields">${fields}</dl></details>`;
   }
 
   function render() {
     const query = search.value.trim().toLocaleLowerCase();
     const draft = drafts.get(path);
-    if (draftHost.firstElementChild !== (draft ?? null)) {
-      draftHost.replaceChildren(...(draft ? [draft] : []));
+    const inlineIndex = draft?.source === source ? draft?.index : undefined;
+    const topDraft = inlineIndex === undefined ? draft?.card : undefined;
+    add.disabled = Boolean(draft && draft.index !== undefined);
+    if (draftHost.firstElementChild !== (topDraft ?? null)) {
+      draftHost.replaceChildren(...(topDraft ? [topDraft] : []));
     }
     const matches = entries.map((entry, index) => {
+      if (index === inlineIndex) return '<div data-reference-draft></div>';
       if (filter.value && entry.type !== filter.value) return '';
       if (query && !BibTeX.text([entry.key, entry.type, ...Object.values(entry.fields)].join(' ')).toLocaleLowerCase().includes(query)) return '';
       return entryTree(entry, index);
     }).join('');
     list.innerHTML = matches || (draft ? '' : `<div class="references-empty"><h3>${query || filter.value ? 'No matching references' : 'No entries'}</h3><p>${query || filter.value ? 'Try another search or reference type.' : 'Use Add reference to create an entry.'}</p></div>`);
+    if (inlineIndex !== undefined) list.querySelector('[data-reference-draft]').replaceWith(draft.card);
   }
 
   search.addEventListener('input', render);
@@ -154,7 +157,7 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
 
   function foldAll(collapse) {
     const draft = drafts.get(path);
-    if (draft) draft.open = !collapse;
+    if (draft) draft.card.open = !collapse;
     expanded.clear();
     folded.clear();
     entries.forEach((entry, index) => {
@@ -238,24 +241,27 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
       } else {
         render();
       }
-      returnFocus = tree.querySelector('[data-reference-edit="' + savedIndex + '"]') ?? add;
-      returnFocus.focus();
+      focusEntry(savedIndex);
     });
     return form;
   }
 
-  add.addEventListener('click', () => {
+  function focusEntry(index) {
+    (tree.querySelector('[data-reference-edit="' + index + '"]') ?? add).focus();
+  }
+
+  function openDraft(index) {
     const draftPath = path;
     let draft = drafts.get(draftPath);
     if (!draft) {
-      draft = document.createElement('details');
-      draft.className = 'reference-entry reference-draft';
+      const card = document.createElement('details');
+      card.className = 'reference-entry reference-draft';
       const summary = document.createElement('summary');
-      const form = entryForm(undefined, applied => {
+      const form = entryForm(index, applied => {
         drafts.delete(draftPath);
         if (!applied) {
           render();
-          add.focus();
+          focusEntry(index);
         }
       });
       form.id = 'reference-draft-form';
@@ -267,28 +273,22 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
       const keyLabel = key.closest('label');
       summary.append(key);
       keyLabel.remove();
-      draft.append(summary, form);
+      card.append(summary, form);
+      draft = { card, index, source };
       drafts.set(draftPath, draft);
       render();
     }
-    draft.open = true;
-    draft.querySelector('summary input').focus();
-  });
+    draft.card.open = true;
+    draft.card.querySelector('summary input').focus();
+  }
 
-  dialog.addEventListener('close', () => {
-    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-  });
+  add.addEventListener('click', () => openDraft());
 
   tree.addEventListener('click', event => {
     const button = event.target.closest('[data-reference-edit]');
     if (button) {
       event.preventDefault();
-      const form = entryForm(Number(button.dataset.referenceEdit), () => dialog.close());
-      dialog.querySelector('form')?.remove();
-      dialog.append(form);
-      returnFocus = button;
-      dialog.showModal();
-      form.elements.key.focus();
+      openDraft(Number(button.dataset.referenceEdit));
       return;
     }
     const link = event.target.closest('[data-reference-file]');

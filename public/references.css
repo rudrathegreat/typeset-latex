@@ -60,8 +60,6 @@
   .reference-entry > summary > .reference-meta { margin-left: 0; }
 }
 
-#reference-dialog { width: min(640px, 94vw); }
-.reference-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .reference-form label { display: grid; gap: 7px; margin: 9px 0; }
 .reference-form input, .reference-form textarea, .reference-draft > summary input {
   width: 100%;
@@ -74,7 +72,6 @@
 }
 .reference-draft > summary input { flex: 1 1 0; }
 .reference-draft .reference-form { margin: 6px 10px 4px 15px; padding-left: 18px; border-left: 1px solid var(--border); }
-.reference-draft .reference-identity { grid-template-columns: minmax(0, 1fr); }
 .reference-form input:focus-visible, .reference-form textarea:focus-visible, .reference-draft input:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
 .reference-property { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; gap: 8px; align-items: start; margin: 8px 0; }
 .reference-property input[readonly] { border-color: transparent; color: #b2b2b2; }
