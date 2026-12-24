@@ -147,7 +147,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 #empty-preview { margin-top: 50px; }
 #visual-file { min-width: 0; color: #aaa; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 12px; }
 .visual-pane .preview-label { white-space: nowrap; }
-.visual-scroll { --visual-inset: 16px; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; background: #171717; padding-block: 16px 28px; padding-inline: clamp(13px, 2vw, 28px) clamp(10px, 2vw, 28px); }
+.visual-scroll { --visual-inset: 16px; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable both-edges; background: #111; padding-block: 16px 28px; padding-inline: clamp(13px, 2vw, 28px) clamp(10px, 2vw, 28px); }
 .visual-note { margin: 0 0 14px; padding-inline: var(--visual-inset); color: #b2b2b2; font-size: 11px; }
 #visual-document { font-size: 14px; line-height: 1.65; color: #e0e0e0; }
 .visual-block { position: relative; padding: 3px var(--visual-inset); overflow-wrap: anywhere; }
