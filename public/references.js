@@ -100,7 +100,6 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
   let path = null;
   let source = '';
 
-  $('reference-types').innerHTML = Object.entries(labels).map(([type, label]) => '<option value="' + type + '">' + label + '</option>').join('');
   save.addEventListener('click', saveFile);
 
   function entryTree(entry, index) {
@@ -194,6 +193,11 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
     const editingPath = path;
     const originalSource = source;
     form.elements.key.value = entry?.key ?? '';
+    const types = [...new Set([...Object.keys(labels), ...entries.map(item => item.type)])].sort();
+    form.elements.type.replaceChildren(...types.map(type => {
+      const label = Object.hasOwn(labels, type) ? `${labels[type]} (${type})` : type;
+      return new Option(label, type);
+    }));
     form.elements.type.value = entry?.type ?? 'article';
     const fields = entry?.fields ?? { title: '', author: '', year: '' };
     for (const [name, value] of Object.entries(fields)) addProperty(rows, addButton, name, fieldValue(name, value));
@@ -212,10 +216,10 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
         return;
       }
       const key = form.elements.key.value.trim();
-      const type = form.elements.type.value.trim();
+      const type = form.elements.type.value;
       if (key !== entry?.key && (!key || /[\s,{}()#%="\\]/.test(key))) return showError('Enter a citation key without spaces or BibTeX punctuation.');
       if (key !== entry?.key && entries.some(item => item.key === key)) return showError('This citation key already exists.');
-      if (!BibTeX.isEntryType(type)) return showError('Enter a reference type such as article, book, or misc.');
+      if (!BibTeX.isEntryType(type)) return showError('Select a reference type.');
       const properties = new Map();
       for (const row of rows.children) {
         const name = row.querySelector('input').value.trim().toLowerCase();
@@ -265,14 +269,12 @@ export function installReferences({ replaceSource, saveFile, resolveFile, openFi
         }
       });
       form.id = 'reference-draft-form';
-      const key = form.elements.key;
-      key.setAttribute('form', form.id);
-      key.setAttribute('aria-label', 'Citation key');
-      key.placeholder = 'New reference';
-      key.classList.add('reference-key');
-      const keyLabel = key.closest('label');
-      summary.append(key);
-      keyLabel.remove();
+      const identity = form.querySelector('.reference-identity');
+      for (const control of [...identity.children]) {
+        control.setAttribute('form', form.id);
+        summary.append(control);
+      }
+      identity.remove();
       card.append(summary, form);
       draft = { card, index, source };
       drafts.set(draftPath, draft);
