@@ -190,11 +190,12 @@ function renderTree() {
       || filename(a.path).localeCompare(filename(b.path))).map(({ path, folder }) => {
       const open = !collapsed.has(path);
       const state = folder ? ' data-folder="' + escape(path) + '" aria-expanded="' + open + '"'
-        : ' data-file="' + escape(path) + '"' + (path === active ? ' aria-current="true"' : '');
+        : ' data-file="' + escape(path) + '" aria-haspopup="true" aria-expanded="false"'
+          + (path === active ? ' aria-current="true"' : '');
       const mark = folder ? icon(open ? 'chevron-down' : 'chevron-right') + icon('folder') : fileMark(path);
       const button = '<button class="tree-row"' + state + ' style="padding-left:' + ((folder ? 12 : 22) + depth * 15)
         + 'px" title="' + escape(path) + '">' + mark + '<span>' + escape(filename(path)) + '</span></button>';
-      return '<div class="tree-item">' + button + rowActions(path, folder ? 'folder' : 'file') + '</div>'
+      return '<div class="tree-item">' + button + (folder ? rowActions(path, 'folder') : '') + '</div>'
         + (folder && open ? rows(path, depth + 1) : '');
     }).join('');
   }
@@ -1394,12 +1395,13 @@ function closeRowMenu(restoreFocus = false) {
   rowMenu = rowTrigger = null;
 }
 
-function showRowMenu(trigger, x, y) {
-  const wasOpen = rowTrigger === trigger;
+function showRowMenu(trigger, x, y, toggle = false) {
+  const wasOpen = toggle && rowTrigger === trigger;
   closeMenus();
   closeRowMenu();
   if (wasOpen) return;
-  const { actions: path, kind } = trigger.dataset;
+  const { actions: folder, file, kind = 'file' } = trigger.dataset;
+  const path = folder ?? file;
   const bounds = trigger.getBoundingClientRect();
   rowTrigger = trigger;
   rowTrigger.setAttribute('aria-expanded', 'true');
@@ -1422,16 +1424,22 @@ function showRowMenu(trigger, x, y) {
 }
 
 $('file-tree').addEventListener('contextmenu', event => {
-  const trigger = event.target.closest('.tree-item')?.querySelector('[data-actions]');
+  const trigger = event.target.closest('.tree-item')?.querySelector('[data-actions], [data-file]');
   if (!trigger) return;
   event.preventDefault();
   showRowMenu(trigger, event.clientX, event.clientY);
+});
+$('file-tree').addEventListener('keydown', event => {
+  const trigger = event.target.closest('.tree-row[data-file]');
+  if (!trigger || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return;
+  event.preventDefault();
+  showRowMenu(trigger, trigger.getBoundingClientRect().left);
 });
 $('sidebar').querySelector('.explorer').addEventListener('scroll', () => closeRowMenu());
 window.addEventListener('resize', () => closeRowMenu());
 
 function closeMenus() {
-  document.querySelector('.menu')?.remove();
+  document.querySelector('#menus > .menu')?.remove();
   document.querySelectorAll('.menu-trigger').forEach(button => button.setAttribute('aria-expanded', 'false'));
 }
 for (const [name, options] of Object.entries(menus)) {
@@ -1462,7 +1470,7 @@ for (const [name, options] of Object.entries(menus)) {
 document.addEventListener('click', event => {
   if (!event.target.closest('#menus')) closeMenus();
   const rowAction = event.target.closest('[data-actions]');
-  if (rowAction) return showRowMenu(rowAction);
+  if (rowAction) return showRowMenu(rowAction, undefined, undefined, true);
   if (!event.target.closest('.row-menu')) closeRowMenu();
   const folder = event.target.closest('[data-folder]')?.dataset.folder;
   const file = event.target.closest('[data-file]')?.dataset.file;
